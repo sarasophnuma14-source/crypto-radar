@@ -1,0 +1,227 @@
+{
+ "timezone": "UTC",
+ "serverTime": 1700000000000,
+ "rateLimits": [
+  {
+   "rateLimitType": "REQUEST_WEIGHT",
+   "interval": "MINUTE",
+   "intervalNum": 1,
+   "limit": 2400
+  },
+  {
+   "rateLimitType": "ORDERS",
+   "interval": "MINUTE",
+   "intervalNum": 1,
+   "limit": 1200
+  }
+ ],
+ "symbols": [
+  {
+   "symbol": "BTCUSDT",
+   "pair": "BTCUSDT",
+   "contractType": "PERPETUAL",
+   "status": "TRADING",
+   "baseAsset": "BTC",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  },
+  {
+   "symbol": "ETHUSDT",
+   "pair": "ETHUSDT",
+   "contractType": "PERPETUAL",
+   "status": "TRADING",
+   "baseAsset": "ETH",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  },
+  {
+   "symbol": "OLDUSDT",
+   "pair": "OLDUSDT",
+   "contractType": "PERPETUAL",
+   "status": "BREAK",
+   "baseAsset": "OLD",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  },
+  {
+   "symbol": "NOFILTERUSDT",
+   "pair": "NOFILTERUSDT",
+   "contractType": "PERPETUAL",
+   "status": "TRADING",
+   "baseAsset": "NOF",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": []
+  },
+  {
+   "symbol": "BTCUSDT_261225",
+   "pair": "BTCUSDT_26USDT",
+   "contractType": "CURRENT_QUARTER",
+   "status": "TRADING",
+   "baseAsset": "BTC",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  },
+  {
+   "symbol": "FUTUSDT",
+   "pair": "FUTUSDT",
+   "contractType": "WEIRD_NEW_TYPE",
+   "status": "TRADING",
+   "baseAsset": "FUT",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "COIN",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  },
+  {
+   "symbol": "TSLAUSDT",
+   "pair": "TSLAUSDT",
+   "contractType": "TRADIFI_PERPETUAL",
+   "status": "TRADING",
+   "baseAsset": "TSL",
+   "quoteAsset": "USDT",
+   "marginAsset": "USDT",
+   "pricePrecision": 2,
+   "quantityPrecision": 3,
+   "onboardDate": 1569398400000,
+   "deliveryDate": 4133404800000,
+   "underlyingType": "EQUITY",
+   "filters": [
+    {
+     "filterType": "PRICE_FILTER",
+     "tickSize": "0.10",
+     "minPrice": "0.1",
+     "maxPrice": "1000000"
+    },
+    {
+     "filterType": "LOT_SIZE",
+     "stepSize": "0.001",
+     "minQty": "0.001",
+     "maxQty": "1000"
+    },
+    {
+     "filterType": "MIN_NOTIONAL",
+     "notional": "100"
+    }
+   ]
+  }
+ ]
+}

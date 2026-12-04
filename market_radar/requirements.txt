@@ -1,0 +1,3 @@
+# Dependencias aisladas de MARKET RADAR FUTURES (no se mezclan con el requirements.txt de la raíz / Render).
+# La Fase D solo necesita websockets; REST, indicadores y pruebas usan la librería estándar.
+websockets==17.4
