@@ -1,9 +1,10 @@
 """R8 — modelo de identificadores y reconciliación de órdenes condicionales (Algo) de Binance USDⓈ-M Futures.
 
-ADVERTENCIA DE PROCEDENCIA: las respuestas JSON de abajo reproducen la FORMA que el adaptador espera de los endpoints Algo
-(`/fapi/v1/algoOrder`, `/fapi/v1/openAlgoOrders`, `/fapi/v1/order`, `/fapi/v1/userTrades`). NO se copiaron de la documentación oficial
-(no pudo consultarse desde este entorno) ni de ninguna ejecución real contra Testnet. Prueban cómo el código interpreta y separa los
-identificadores ante esa forma; NO prueban que Binance responda así. Ni estas pruebas ni el simulador validan compatibilidad real:
+PROCEDENCIA: la estructura y los parámetros documentados de los endpoints Algo (`/fapi/v1/algoOrder`, `/fapi/v1/openAlgoOrders`)
+se contrastaron con la documentación oficial USDⓈ-M Futures. Los objetos JSON de esta suite son fixtures sintéticos basados en esos
+esquemas (no capturas oficiales ni respuestas reales de Testnet); las órdenes normales y los fills también son datos sintéticos.
+Estas pruebas verifican el contrato que construye el adaptador y la lógica ante esos datos, pero NO demuestran conectividad ni
+compatibilidad operacional con Testnet. La bandera debe seguir en False hasta validación externa autorizada:
 `ALGO_RECONCILIATION_VALIDATED` debe seguir en False hasta una validación externa autorizada en Testnet.
 """
 import copy
@@ -62,6 +63,7 @@ class IdentifierModelTests(unittest.TestCase):
         self.assertNotEqual(o.order_id, o.actual_order_id)
         self.assertEqual(urlsplit(t.calls[0][1]).path, "/fapi/v1/algoOrder")
         self.assertEqual(query(t.calls[0][1])["clientAlgoId"], STOP)
+        self.assertNotIn("symbol", query(t.calls[0][1]))  # Query Algo Order: algoId o clientAlgoId, sin symbol
 
     def test_open_algo_orders_are_listed_from_their_own_endpoint(self):
         a, t = adapter([resp(body=[]), resp(body=[ALGO_NEW])])
@@ -89,6 +91,7 @@ class IdentifierModelTests(unittest.TestCase):
         self.assertTrue(a.cancel_order(SYM, STOP, algo=True))
         m, url, _ = t.calls[0]
         self.assertEqual((m, urlsplit(url).path, query(url)["clientAlgoId"]), ("DELETE", "/fapi/v1/algoOrder", STOP))
+        self.assertNotIn("symbol", query(url))  # Cancel Algo Order no documenta symbol
 
     def test_missing_status_is_unknown_never_new(self):
         j = {k: v for k, v in ALGO_NEW.items() if k != "algoStatus"}
