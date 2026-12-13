@@ -75,10 +75,12 @@ if barstate.isconfirmed and chartOk and not na(atr) and not na(ema20[slopeLookba
 // Compute levels from the following bar's open to avoid pretending the confirmation close was executable.
 var float pendingStop = na
 var int pendingDirection = 0
+var int pendingSignalBar = na
 if longSignal or shortSignal
     pendingStop := signalStop
     pendingDirection := longSignal ? 1 : -1
-if barstate.isnew and pendingDirection != 0
+    pendingSignalBar := bar_index
+if barstate.isnew and pendingDirection != 0 and bar_index > pendingSignalBar
     float entry = open
     float risk = pendingDirection == 1 ? entry - pendingStop : pendingStop - entry
     if risk > syminfo.mintick
@@ -89,6 +91,7 @@ if barstate.isnew and pendingDirection != 0
         label.new(bar_index, entry, side + "\nEntry " + str.tostring(entry, format.mintick) + "\nSL " + str.tostring(pendingStop, format.mintick) + "\nTP " + str.tostring(target, format.mintick), style=pendingDirection == 1 ? label.style_label_up : label.style_label_down, color=pendingDirection == 1 ? color.new(color.green, 0) : color.new(color.red, 0), textcolor=color.white)
     pendingDirection := 0
     pendingStop := na
+    pendingSignalBar := na
 
 plot(ema20, "EMA20", color=color.orange, linewidth=2)
 plotshape(longSignal, title="LONG confirmed", style=shape.triangleup, location=location.belowbar, color=color.lime, size=size.small, text="EMA20 L")
