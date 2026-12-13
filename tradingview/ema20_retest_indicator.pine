@@ -46,7 +46,6 @@ if barstate.isconfirmed and chartOk and not na(atr) and not na(ema20[slopeLookba
             breakoutBar := na
             retestExtreme := na
         else
-            retestExtreme := waiting == 1 ? math.min(nz(retestExtreme, low), low) : math.max(nz(retestExtreme, high), high)
             bool touch = waiting == 1 ? low <= ema20 : high >= ema20
             float penetration = waiting == 1 ? ema20 - low : high - ema20
             bool rejection = waiting == 1 ? close > open : close < open
@@ -54,7 +53,7 @@ if barstate.isconfirmed and chartOk and not na(atr) and not na(ema20[slopeLookba
             if touch and penetration <= maxPenAtr * atr and rejection and slopeOk
                 // Next-bar open is the historical proxy for the next available price.
                 signalEntry := na
-                signalStop := waiting == 1 ? retestExtreme - slBuffer * atr : retestExtreme + slBuffer * atr
+                signalStop := waiting == 1 ? low - slBuffer * atr : high + slBuffer * atr
                 longSignal := waiting == 1
                 shortSignal := waiting == -1
                 waiting := 0
