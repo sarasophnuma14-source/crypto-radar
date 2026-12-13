@@ -62,7 +62,7 @@ class ReadOnlyIndicatorAgent:
 
     def refresh_universe(self):
         info = self.rest.exchange_info()
-        result = select_universe(self.rest.exchange_info().instruments if False else info.instruments,
+        result = select_universe(info.instruments,
                                  self.rest.ticker_24h(), self.rest.book_ticker(), self.universe_params)
         self.feed.set_symbols(result.symbols)
         self.store.append("INDICATOR_UNIVERSE_REFRESH", eligible=len(result.symbols),
