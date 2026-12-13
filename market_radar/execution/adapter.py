@@ -12,7 +12,7 @@ from __future__ import annotations
 # Mientras sea False, `run_bot --testnet` (modo operativo) permanece bloqueado; solo la batería de integración puede validarla.
 ALGO_RECONCILIATION_VALIDATED = False
 
-# algoStatus conocidos (documentación NO verificada contra Testnet). Cualquier otro valor se trata como no demostrado.
+# Estados Algo observados/documentados en el contrato; cualquier valor no reconocido se trata como no demostrado hasta validación Testnet.
 ALGO_ACTIVE = frozenset({"NEW"})
 ALGO_FIRED = frozenset({"TRIGGERING", "TRIGGERED", "FINISHED"})
 ALGO_DEAD = frozenset({"CANCELED", "EXPIRED", "REJECTED"})
@@ -252,8 +252,11 @@ class BinanceTestnetAdapter(ExchangeAdapter):
 
     def get_order(self, symbol: str, client_id: str, algo: bool = False) -> Optional[OrderInfo]:
         path, key = ("/fapi/v1/algoOrder", "clientAlgoId") if algo else ("/fapi/v1/order", "origClientOrderId")
+        params = {key: client_id}
+        if not algo:  # Query Order normal exige symbol; Query Algo Order identifica por algoId o clientAlgoId.
+            params["symbol"] = symbol
         try:
-            return _order(self._signed("GET", path, {"symbol": symbol, key: client_id}), algo)
+            return _order(self._signed("GET", path, params), algo)
         except BinanceAPIError as e:
             if e.code in ORDER_NOT_FOUND:
                 return None
@@ -293,8 +296,11 @@ class BinanceTestnetAdapter(ExchangeAdapter):
 
     def cancel_order(self, symbol: str, client_id: str, algo: bool = False) -> bool:
         path, key = ("/fapi/v1/algoOrder", "clientAlgoId") if algo else ("/fapi/v1/order", "origClientOrderId")
+        params = {key: client_id}
+        if not algo:  # Cancel Order normal exige symbol; Cancel Algo Order no documenta ese parámetro.
+            params["symbol"] = symbol
         try:
-            self._signed("DELETE", path, {"symbol": symbol, key: client_id})
+            self._signed("DELETE", path, params)
             return True
         except BinanceAPIError as e:
             if e.code in ORDER_NOT_FOUND:
