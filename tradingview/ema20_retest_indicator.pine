@@ -14,7 +14,11 @@ float slBuffer = input.float(0.25, "SL ATR buffer", minval=0, step=0.05)
 float rr = input.float(2.0, "Risk / reward", minval=0.1, step=0.1)
 bool require3m = input.bool(true, "Only allow 3-minute chart")
 
-float ema20 = ta.ema(close, emaLen)
+// Match Python SymbolEngine: SMA seed, then recursive EMA (ta.ema uses a different seed).
+float emaAlpha = 2.0 / (emaLen + 1.0)
+var float ema20 = na
+if bar_index >= emaLen - 1
+    ema20 := na(ema20[1]) ? ta.sma(close, emaLen) : close * emaAlpha + ema20[1] * (1.0 - emaAlpha)
 float atr = ta.atr(atrLen)
 float slope = (ema20 - ema20[slopeLookback]) / ema20 / slopeLookback
 bool chartOk = not require3m or timeframe.isminutes and timeframe.multiplier == 3
