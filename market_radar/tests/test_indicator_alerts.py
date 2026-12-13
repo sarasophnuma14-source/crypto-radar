@@ -16,7 +16,7 @@ class IndicatorAlertTests(unittest.TestCase):
         sent = []
         service = IndicatorAlertService(store, sent.append, rr=2.0)
         alert = service.publish(signal(), 100.0)
-        self.assertEqual(alert.target, 96.0) if False else self.assertEqual(alert.target, 104.0)
+        self.assertEqual(alert.target, 104.0)
         self.assertEqual(alert.rr, 2.0)
         self.assertEqual(len(sent), 1)
         events = store.events(alert.signal_id)
