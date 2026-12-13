@@ -4,8 +4,7 @@ PROCEDENCIA: la estructura y los parámetros documentados de los endpoints Algo 
 se contrastaron con la documentación oficial USDⓈ-M Futures. Los objetos JSON de esta suite son fixtures sintéticos basados en esos
 esquemas (no capturas oficiales ni respuestas reales de Testnet); las órdenes normales y los fills también son datos sintéticos.
 Estas pruebas verifican el contrato que construye el adaptador y la lógica ante esos datos, pero NO demuestran conectividad ni
-compatibilidad operacional con Testnet. La bandera debe seguir en False hasta validación externa autorizada:
-`ALGO_RECONCILIATION_VALIDATED` debe seguir en False hasta una validación externa autorizada en Testnet.
+compatibilidad operacional con Testnet. La bandera debe seguir en False hasta validación externa autorizada en Testnet.
 """
 import copy
 import os
@@ -25,7 +24,7 @@ from market_radar.tests.test_execution_audit import NOW, SID, Env
 SYM = "BTCUSDT"
 STOP = client_id(SID, "S")
 
-# forma esperada (NO oficial verificada) — el orderId/actualOrderId numérico de la orden normal difiere del algoId
+# Fixture sintético basado en el esquema documentado; el actualOrderId de la orden normal difiere del algoId.
 ALGO_NEW = {"algoId": 2146760, "clientAlgoId": STOP, "algoType": "CONDITIONAL", "orderType": "STOP_MARKET", "symbol": SYM,
             "side": "SELL", "positionSide": "BOTH", "quantity": "0.020", "algoStatus": "NEW", "triggerPrice": "49500.0",
             "workingType": "MARK_PRICE", "reduceOnly": True, "createTime": NOW, "updateTime": NOW, "triggerTime": 0}
