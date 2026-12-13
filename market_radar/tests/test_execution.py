@@ -224,7 +224,8 @@ class OrderManagerTests(Base):
     def test_audit_trail_reconstructs_lifecycle(self):
         self.om.submit(sig(), 50_000.0)
         t = self.types()
-        self.assertEqual(t[:5], ["SIGNAL_CONFIRMED", "ENTRY_SENT", "ENTRY_FILLED", "PROTECTIVE_PLACED", "PROTECTIVE_PLACED"])
+        self.assertEqual(t[:5], ["SIGNAL_CONFIRMED", "ENTRY_SENT", "ENTRY_FILLED", "RISK_RECALCULATED",
+                         "PROTECTIVE_PLACED"])        # RISK_RECALCULATED: nuevo evento de auditoría post-fill
         self.assertEqual(t[-1], "POSITION_OPEN")
 
     def test_take_profit_closes_with_net_positive_result(self):
@@ -271,7 +272,8 @@ class OrderManagerTests(Base):
     def test_timeout_without_execution_not_blindly_resent(self):
         self.ex.fail_next = [OrderOutcomeUnknown("timeout")]
         r = self.om.submit(sig(), 50_000.0)
-        self.assertEqual(r.status, "FAILED")
+        # corregido (auditoría): un timeout sin rastro NO es FAILED definitivo, queda pendiente de resolución
+        self.assertEqual((r.status, r.reason), ("PENDING", "ENTRY_OUTCOME_UNKNOWN"))
         self.assertEqual(self.ex.get_positions(), [])
         self.assertEqual(self.om.submit(sig(), 50_000.0).status, "DUPLICATE")      # no hay reintento ciego
         self.assertEqual(self.ex.get_positions(), [])
@@ -446,6 +448,6 @@ class FillVerificationTests(Base):
         real = self.ex.get_positions
         self.ex.get_positions = lambda: []          # el exchange no muestra la posición
         r = self.om.submit(sig(), 50_000.0)
-        self.assertEqual((r.status, r.reason), ("FAILED", "FILL_UNVERIFIED"))
-        self.assertEqual(self.store.signals_with_status(SignalStatus.ENTRY_SENT)[0]["signal_id"], "BTCUSDT:LONG:1")
+        self.assertEqual((r.status, r.reason), ("PENDING", "FILL_UNVERIFIED"))
+        self.assertEqual(self.store.signals_with_status(SignalStatus.ENTRY_UNRESOLVED)[0]["signal_id"], "BTCUSDT:LONG:1")
         self.ex.get_positions = real

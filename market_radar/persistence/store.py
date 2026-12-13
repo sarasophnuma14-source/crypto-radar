@@ -20,6 +20,7 @@ class SignalStatus(str, Enum):
     CLAIMED = "CLAIMED"          # reservada para ejecución (nadie más puede entrar con este id)
     REJECTED = "REJECTED"        # rechazada por riesgo/validación
     ENTRY_SENT = "ENTRY_SENT"
+    ENTRY_UNRESOLVED = "ENTRY_UNRESOLVED"   # resultado ambiguo (timeout/inconsistencia): se mantiene la reserva y se bloquea el símbolo
     OPEN = "OPEN"                # entrada llena y protegida (SL+TP)
     CLOSED = "CLOSED"
     FAILED = "FAILED"
@@ -108,6 +109,22 @@ class AuditStore:
         with self._lock:
             r = self._db.execute("SELECT v FROM kv WHERE k=?", (key,)).fetchone()
         return json.loads(r[0]) if r else default
+
+    def raise_alert(self, key: str, message: str, now_ms: int) -> None:
+        """Alerta persistente: sobrevive a reinicios y solo se limpia al resolver la causa."""
+        alerts = self.get("alerts", {}) or {}
+        alerts[key] = {"message": message, "since_ms": alerts.get(key, {}).get("since_ms", now_ms)}
+        self.put("alerts", alerts)
+        self.append("ALERT_RAISED", signal_id=key if ":" in key else None, reason=message)
+
+    def clear_alert(self, key: str) -> None:
+        alerts = self.get("alerts", {}) or {}
+        if alerts.pop(key, None) is not None:
+            self.put("alerts", alerts)
+            self.append("ALERT_CLEARED", signal_id=key if ":" in key else None)
+
+    def active_alerts(self) -> dict:
+        return dict(self.get("alerts", {}) or {})
 
     def close(self) -> None:
         self._db.close()

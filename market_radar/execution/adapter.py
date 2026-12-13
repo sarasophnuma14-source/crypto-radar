@@ -55,6 +55,7 @@ class PositionInfo:
     symbol: str
     qty: Decimal          # con signo: >0 LONG, <0 SHORT
     entry_price: Decimal
+    unrealized: Optional[Decimal] = None     # PnL no realizado; None = el exchange no lo informó (NO equivale a cero)
 
 
 @dataclass(frozen=True)
@@ -222,7 +223,8 @@ class BinanceTestnetAdapter(ExchangeAdapter):
         for r in self._signed("GET", "/fapi/v2/positionRisk", {}):
             q = _d(r.get("positionAmt"))
             if q != 0:
-                out.append(PositionInfo(r["symbol"], q, _d(r.get("entryPrice"))))
+                out.append(PositionInfo(r["symbol"], q, _d(r.get("entryPrice")),
+                                        _d(r["unRealizedProfit"]) if r.get("unRealizedProfit") not in (None, "") else None))
         return out
 
     def get_open_orders(self, symbol: Optional[str] = None) -> List[OrderInfo]:

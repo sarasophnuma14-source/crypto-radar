@@ -16,16 +16,21 @@ class Reconciler:
         self.orphans: set = set()
 
     def reconcile(self) -> Dict[str, List[str]]:
-        rep: Dict[str, List[str]] = {"protected": [], "closed": [], "failed": [], "orphans": [], "cancelled_orders": []}
-        positions = {p.symbol: p for p in self.ex.get_positions()}
-        open_orders = self.ex.get_open_orders()
-        live_cids = {o.client_id for o in open_orders}
-        # restaurar el estado de riesgo persistido
+        rep: Dict[str, List[str]] = {"protected": [], "closed": [], "failed": [], "orphans": [], "cancelled_orders": [], "unresolved": []}
+        # restaurar el estado de riesgo persistido (antes de cualquier decisión)
         saved = self.store.get("risk")
         if saved:
             self.om.risk.restore(saved)
+        # entradas con resultado ambiguo: resolver contra el exchange ANTES de leer el estado
+        resolved = self.om.resolve_unresolved()
+        positions = {p.symbol: p for p in self.ex.get_positions()}
+        open_orders = self.ex.get_open_orders()
+        live_cids = {o.client_id for o in open_orders}
         # la exposición abierta se reconstruye SIEMPRE desde la verdad del exchange
         self.om.risk.s.open_symbols = {s: float(abs(p.qty) * p.entry_price) for s, p in positions.items()}
+        for r in self.store.signals_with_status(SignalStatus.ENTRY_UNRESOLVED):        # la reserva persiste mientras no se resuelva
+            self.om.risk.s.open_symbols.setdefault(r["symbol"], float(r["plan"]["notional"]))
+            rep["unresolved"].append(r["signal_id"])
 
         # 1) entradas interrumpidas: ENTRY_SENT / CLAIMED
         for rec in self.store.signals_with_status(SignalStatus.ENTRY_SENT, SignalStatus.CLAIMED):
@@ -37,7 +42,7 @@ class Reconciler:
                 fill = o.avg_price if o.avg_price > 0 else Decimal(plan["entry_ref"])
                 plan.update(fill_price=str(fill), filled_qty=str(o.executed_qty))
                 inst = self.om._inst(sym)
-                res = self.om._protect(sid, sym, rec["direction"], o.executed_qty, fill, Decimal(plan["stop"]), inst, plan)
+                res = self.om._protect(sid, sym, rec["direction"], abs(positions[sym].qty), fill, Decimal(plan["stop"]), inst, plan)
                 (rep["protected"] if res.status == "OPEN" else rep["failed"]).append(sid)
             else:
                 self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "INTERRUPTED_BEFORE_FILL"})

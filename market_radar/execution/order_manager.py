@@ -58,18 +58,24 @@ class OrderManager:
                           stop_price=sig.stop_price, entry_reason=sig.reason)
         if not self._entries_ok():
             return self._reject(sig, Rejection("SYSTEM_NOT_READY", "datos/stream no saludables"), "BLOCKED")
+        if sym in self.unresolved_symbols():
+            return self._reject(sig, Rejection("SYMBOL_BLOCKED_UNRESOLVED_ENTRY", sym))
         try:
             inst = self._inst(sym)
             if inst is None or not inst.is_trading or not inst.rules_complete:
                 return self._reject(sig, Rejection("INSTRUMENT_RULES_UNAVAILABLE", sym))
-            if any(p.symbol == sym for p in self.ex.get_positions()) or self.ex.get_open_orders(sym):
+            positions = self.ex.get_positions()
+            if any(p.symbol == sym for p in positions) or self.ex.get_open_orders(sym):
                 return self._reject(sig, Rejection("EXISTING_POSITION_OR_ORDERS", sym))
             bal = self.ex.get_balance()
             equity, avail = float(bal.available), float(bal.available)
             plan = build_plan(sym, sig.direction, entry_ref, sig.stop_price, equity, inst, self.risk.p)
             if isinstance(plan, Rejection):
                 return self._reject(sig, plan)
-            rej = self.risk.check_entry(plan, equity, avail, self._clock())
+            unrealized = None if any(p.unrealized is None for p in positions) else float(sum((p.unrealized for p in positions), Decimal(0)))
+            exch_notional = float(sum((abs(p.qty) * p.entry_price for p in positions), Decimal(0)))
+            rej = self.risk.check_entry(plan, equity, avail, self._clock(), unrealized, exch_notional)
+            self.store.put("risk", self.risk.snapshot())
             if rej:
                 return self._reject(sig, rej)
         except (ConnectorError, OrderOutcomeUnknown) as e:
@@ -101,39 +107,114 @@ class OrderManager:
         except OrderOutcomeUnknown:
             o = self._resolve(sym, cid)
             if o is None:
-                self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "ENTRY_OUTCOME_UNKNOWN_NOT_FOUND"})
-                self.store.append("ENTRY_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason="no encontrada tras timeout")
-                return ExecResult("FAILED", "ENTRY_OUTCOME_UNKNOWN_NOT_FOUND")
+                return self._unresolved(sig, pd, "ENTRY_OUTCOME_UNKNOWN")      # NO es FAILED: la orden pudo ejecutarse
         except (BinanceAPIError, ConnectorError) as e:
             self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "ENTRY_REJECTED", "detail": str(e)})
             self.store.append("ENTRY_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason=str(e))
             return ExecResult("FAILED", "ENTRY_REJECTED")
         o = self._await_fill(sym, cid, o)
         if o.executed_qty <= 0:
-            self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "NOT_FILLED"})
-            self.store.append("ENTRY_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason="sin ejecución")
-            return ExecResult("FAILED", "NOT_FILLED")
-        if not self._position_confirmed(sym, d):
-            # la respuesta de la orden no basta: sin posición real visible no se protege ni se da por abierta.
-            # El registro queda en ENTRY_SENT para que el Reconciler lo resuelva contra el exchange.
-            self.store.append("ENTRY_UNVERIFIED", symbol=sym, direction=d, signal_id=sid, order_id=cid)
-            return ExecResult("FAILED", "FILL_UNVERIFIED")
+            if o.status in ("CANCELED", "EXPIRED", "REJECTED"):
+                self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "NOT_FILLED"})
+                self.store.append("ENTRY_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason="sin ejecución")
+                return ExecResult("FAILED", "NOT_FILLED")
+            return self._unresolved(sig, pd, "ENTRY_STATE_UNCONFIRMED")         # el exchange no confirmó un estado final
+        pos_qty = self._position_qty(sym, d)
+        if pos_qty is None:
+            # la respuesta de la orden no basta: sin posición real visible no se protege ni se da por abierta
+            return self._unresolved(sig, pd, "FILL_UNVERIFIED")
         fill = o.avg_price if o.avg_price > 0 else plan.entry_ref
-        pd.update(fill_price=str(fill), filled_qty=str(o.executed_qty), entry_order=cid,
-                  slippage=float((fill - plan.entry_ref) * o.executed_qty * (1 if d == "LONG" else -1)))
+        pd.update(fill_price=str(fill), filled_qty=str(pos_qty), entry_order=cid,
+                  slippage=float((fill - plan.entry_ref) * pos_qty * (1 if d == "LONG" else -1)))
         self.store.append("ENTRY_FILLED", symbol=sym, direction=d, signal_id=sid, order_id=cid, price=str(fill),
-                          qty=str(o.executed_qty), slippage=pd["slippage"])
-        return self._protect(sig.signal_id, sym, d, o.executed_qty, fill, Decimal(pd["stop"]), inst, pd)
+                          qty=str(pos_qty), slippage=pd["slippage"])
+        return self._protect(sig.signal_id, sym, d, pos_qty, fill, Decimal(pd["stop"]), inst, pd)
 
-    def _position_confirmed(self, sym: str, d: str) -> bool:
+    # ------------------------------------------------- resultado ambiguo de la entrada
+    def unresolved_symbols(self) -> set:
+        return {r["symbol"] for r in self.store.signals_with_status(SignalStatus.ENTRY_UNRESOLVED)}
+
+    def _unresolved(self, sig: Signal, pd: Dict, why: str) -> ExecResult:
+        """Mantiene la reserva del signal_id, reserva exposición, bloquea el símbolo y deja una alerta persistente.
+        Jamás reenvía: la resolución se hace consultando clientOrderId, órdenes, posiciones y fills."""
+        sid, sym = sig.signal_id, sig.symbol
+        self.store.set_status(sid, SignalStatus.ENTRY_UNRESOLVED, plan=pd, result={"reason": why})
+        self.risk.record_open(sym, float(pd["notional"]))
+        self.store.put("risk", self.risk.snapshot())
+        self.store.append("ENTRY_OUTCOME_UNRESOLVED", symbol=sym, direction=sig.direction, signal_id=sid,
+                          order_id=client_id(sid, "E"), reason=why)
+        self.store.raise_alert(sid, f"{sym}: resultado de la entrada sin resolver ({why}); símbolo bloqueado", self._clock())
+        return ExecResult("PENDING", why)
+
+    def resolve_unresolved(self) -> Dict[str, str]:
+        return {r["signal_id"]: self._resolve_entry(r) for r in self.store.signals_with_status(SignalStatus.ENTRY_UNRESOLVED)}
+
+    def _settle(self, sid: str, sym: str, status: SignalStatus, reason: str) -> str:
+        self.store.set_status(sid, status, result={"reason": reason})
+        self.store.append("ENTRY_UNRESOLVED_SETTLED", symbol=sym, signal_id=sid, reason=reason)
+        self.risk.release(sym)
+        self.store.put("risk", self.risk.snapshot())
+        self.store.clear_alert(sid)
+        return reason
+
+    def _resolve_entry(self, rec: Dict) -> str:
+        sid, sym, d, plan = rec["signal_id"], rec["symbol"], rec["direction"], rec["plan"]
+        cid, long = client_id(sid, "E"), rec["direction"] == "LONG"
+        try:
+            o = self.ex.get_order(sym, cid)
+            if o is None or o.status in ("NEW", "PARTIALLY_FILLED"):
+                self.ex.cancel_order(sym, cid)               # idempotente: la orden ambigua no puede quedar viva (False si no existe)
+                o = self.ex.get_order(sym, cid) or o
+                if o is not None and o.status in ("NEW", "PARTIALLY_FILLED"):
+                    return "UNRESOLVED"
+            pos = next((p for p in self.ex.get_positions() if p.symbol == sym and p.qty != 0), None)
+            fills = [f for f in self.ex.get_user_trades(sym, int(plan["opened_ms"])) if f.client_id == cid]
+        except (ConnectorError, OrderOutcomeUnknown) as e:
+            self.store.append("ENTRY_RESOLVE_ERROR", symbol=sym, signal_id=sid, reason=f"{type(e).__name__}: {e}")
+            return "UNRESOLVED"                                                   # sin datos fiables: sigue bloqueado
+        pos_ok = pos is not None and (pos.qty > 0) == long
+        executed = o.executed_qty if o is not None else sum((f.qty for f in fills), Decimal(0))
+        if executed > 0 or (o is None and not fills and pos_ok and abs(pos.qty) <= Decimal(plan["qty"])):
+            if not pos_ok:
+                return "UNRESOLVED"        # hubo ejecución pero no hay posición: requiere revisión manual
+            if executed > 0:
+                px = o.avg_price if o is not None and o.avg_price > 0 else (
+                    sum((f.price * f.qty for f in fills), Decimal(0)) / sum((f.qty for f in fills), Decimal(0)) if fills else pos.entry_price)
+                self.store.append("ENTRY_RECOVERED", symbol=sym, signal_id=sid, order_id=cid, price=str(px), qty=str(abs(pos.qty)))
+            else:
+                px = pos.entry_price
+                self.store.append("ENTRY_ADOPTED_FROM_POSITION", symbol=sym, signal_id=sid, order_id=cid, price=str(px),
+                                  qty=str(abs(pos.qty)))
+            plan.update(fill_price=str(px), filled_qty=str(abs(pos.qty)), entry_order=cid,
+                        slippage=float((px - Decimal(plan["entry_ref"])) * abs(pos.qty) * (1 if long else -1)))
+            res = self._protect(sid, sym, d, abs(pos.qty), px, Decimal(plan["stop"]), self._inst(sym), plan)
+            if res.status != "OPEN":
+                self.risk.release(sym)
+            self.store.clear_alert(sid)
+            return res.status
+        if o is not None and o.status in ("CANCELED", "EXPIRED", "REJECTED"):
+            return self._settle(sid, sym, SignalStatus.FAILED, "NOT_FILLED")
+        if o is None and not fills and not pos_ok and self._clock() - int(plan["opened_ms"]) >= self.risk.p.unresolved_grace_ms:
+            return self._settle(sid, sym, SignalStatus.FAILED, "ENTRY_NEVER_REACHED_EXCHANGE")
+        return "UNRESOLVED"
+
+    def mark_resolved_manually(self, signal_id: str, note: str) -> None:
+        """Cierre manual de una entrada ambigua tras revisión humana en Binance. Queda registrado en la auditoría."""
+        rec = self.store.get_signal(signal_id)
+        if rec is None or rec["status"] is not SignalStatus.ENTRY_UNRESOLVED:
+            raise ValueError("la señal no está en ENTRY_UNRESOLVED")
+        self._settle(signal_id, rec["symbol"], SignalStatus.FAILED, f"MANUAL_RESOLUTION: {note}")
+
+    def _position_qty(self, sym: str, d: str) -> Optional[Decimal]:
         for _ in range(self._poll):
             try:
-                if any(p.symbol == sym and (p.qty > 0) == (d == "LONG") and p.qty != 0 for p in self.ex.get_positions()):
-                    return True
+                for p in self.ex.get_positions():
+                    if p.symbol == sym and p.qty != 0 and (p.qty > 0) == (d == "LONG"):
+                        return abs(p.qty)
             except ConnectorError:
                 pass
             self._sleep(0.2)
-        return False
+        return None
 
     def _await_fill(self, sym: str, cid: str, o: OrderInfo) -> OrderInfo:
         for _ in range(self._poll):
@@ -166,6 +247,10 @@ class OrderManager:
         long = d == "LONG"
         if (long and stop >= fill) or (not long and stop <= fill):
             return self._emergency_close(sid, sym, d, qty, "STOP_INVALID_AFTER_FILL", pd)
+        verified = self._verify_fill_risk(sid, sym, d, qty, fill, stop, inst, pd)
+        if verified is None:
+            return ExecResult("FAILED", "RISK_EXCEEDED_AFTER_FILL")
+        qty = verified
         r = fill - stop if long else stop - fill
         tp_raw = fill + Decimal(str(self.risk.p.rr)) * r if long else fill - Decimal(str(self.risk.p.rr)) * r
         tp = round_up(tp_raw, inst.tick_size) if long else round_down(tp_raw, inst.tick_size)
@@ -183,6 +268,40 @@ class OrderManager:
         self.store.append("POSITION_OPEN", symbol=sym, direction=d, signal_id=sid, stop=str(stop), tp=str(tp), qty=str(qty),
                           est_risk=pd["est_risk"], fees_est=pd["est_fees"])
         return ExecResult("OPEN", plan=None)
+
+    def _verify_fill_risk(self, sid: str, sym: str, d: str, qty: Decimal, fill: Decimal, stop: Decimal, inst: Instrument,
+                          pd: Dict) -> Optional[Decimal]:
+        """Recalcula el riesgo con el fill REAL (precio y cantidad), el stop real, comisiones y slippage de salida.
+        Si supera el presupuesto: reduce la posición con una orden reduce-only o la cierra. El stop NUNCA se ensancha.
+        Devuelve la cantidad a proteger, o None si la posición fue cerrada."""
+        long, p = d == "LONG", self.risk.p
+        slip, fee = Decimal(str(p.slippage_bps / 1e4)), Decimal(str(p.taker_fee_bps / 1e4))
+        s_eff = stop * (Decimal(1) - slip) if long else stop * (Decimal(1) + slip)
+        unit = abs(fill - s_eff) + fee * (fill + s_eff)           # el slippage de entrada ya está dentro de `fill`
+        budget = Decimal(str(pd["risk_budget"]))
+        actual = qty * unit
+        pd.update(risk_predicted=pd["est_risk"], risk_recalculated=float(actual))
+        self.store.append("RISK_RECALCULATED", symbol=sym, signal_id=sid, predicted=pd["est_risk"], recalculated=float(actual),
+                          budget=pd["risk_budget"], fill_price=str(fill), qty=str(qty), stop=str(stop))
+        if actual <= budget * Decimal("1.000000001"):
+            return qty
+        q_ok = round_down(budget / unit, inst.step_size) if unit > 0 else Decimal(0)
+        if q_ok >= inst.min_qty and q_ok * fill >= inst.min_notional and q_ok < qty:
+            rid = client_id(sid, "R")
+            try:
+                self.ex.place_market(sym, _side(d, False), qty - q_ok, rid, reduce_only=True)
+            except (ConnectorError, OrderOutcomeUnknown) as e:
+                self.store.append("RISK_REDUCE_FAILED", symbol=sym, signal_id=sid, order_id=rid, reason=str(e))
+            left = self._position_qty(sym, d)                       # se comprueba el estado real, no la respuesta
+            if left is not None and left <= q_ok:
+                pd.update(risk_reduced_qty=str(left), risk_recalculated_after=float(left * unit))
+                self.store.append("RISK_REDUCED", symbol=sym, signal_id=sid, order_id=rid, qty_before=str(qty), qty_after=str(left),
+                                  recalculated=float(left * unit), budget=pd["risk_budget"])
+                return left
+            qty = left if left is not None else qty
+        self.store.append("RISK_EXCEEDED_AFTER_FILL", symbol=sym, signal_id=sid, recalculated=float(actual), budget=pd["risk_budget"])
+        self._emergency_close(sid, sym, d, qty, "RISK_EXCEEDED_AFTER_FILL", pd)
+        return None
 
     def _place_cond(self, sym, side, typ, price, qty, cid, sid) -> bool:
         for attempt in range(2):
@@ -212,12 +331,15 @@ class OrderManager:
         except (ConnectorError, OrderOutcomeUnknown) as e:
             self.store.append("EMERGENCY_CLOSE_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason=f"{why}: {e}")
             self.risk.s.manual_halt = True            # posición posiblemente desprotegida: detener nuevas entradas
+            self.store.put("risk", self.risk.snapshot())        # el halt debe sobrevivir a un reinicio
+            self.store.raise_alert(f"halt:{sym}", f"{sym}: cierre de emergencia fallido ({why}); entradas detenidas", self._clock())
         self.store.set_status(sid, SignalStatus.FAILED, plan=pd, result={"reason": why})
         return ExecResult("FAILED", why)
 
     # ---------------------------------------------------------------- cierres
     def sync_closed(self) -> List[Dict]:
         """Detecta posiciones OPEN que ya no existen en el exchange y registra resultado neto de comisiones."""
+        self.resolve_unresolved()
         open_syms = {p.symbol for p in self.ex.get_positions()}
         closed = []
         for rec in self.store.signals_with_status(SignalStatus.OPEN):

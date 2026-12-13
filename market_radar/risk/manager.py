@@ -34,6 +34,7 @@ class RiskParams:
     max_daily_loss_pct: float = 0.03
     pause_after_consecutive_losses: int = 3
     pause_duration_ms: int = 6 * 3_600_000
+    unresolved_grace_ms: int = 60_000         # espera mínima antes de dar por inexistente una orden ambigua
 
     def __post_init__(self) -> None:
         if not 0 < self.risk_per_trade <= 0.01:
@@ -174,6 +175,10 @@ class RiskManager:
         else:
             self.s.consecutive_losses = 0
 
+    def release(self, symbol: str) -> None:
+        """Libera una reserva de exposición sin registrar resultado (no altera pérdidas consecutivas)."""
+        self.s.open_symbols.pop(symbol, None)
+
     def record_open(self, symbol: str, notional: float) -> None:
         self.s.open_symbols[symbol] = notional
 
@@ -182,8 +187,13 @@ class RiskManager:
         self.s.consecutive_losses, self.s.paused_until_ms, self.s.manual_halt = 0, 0, False
 
     # ---- puerta de entrada ----
-    def check_entry(self, plan: SizingPlan, equity: float, available_margin: float, now_ms: int) -> Optional[Rejection]:
+    def check_entry(self, plan: SizingPlan, equity: float, available_margin: float, now_ms: int,
+                    unrealized_pnl: Optional[float] = 0.0, exchange_notional: float = 0.0) -> Optional[Rejection]:
+        """unrealized_pnl=None significa DESCONOCIDO y bloquea (nunca se asume cero). OrderManager lo pasa siempre explícito.
+        exchange_notional: exposición real leída del exchange; se usa si supera a la contabilidad interna."""
         s, p = self.s, self.p
+        if unrealized_pnl is None or not math.isfinite(unrealized_pnl):
+            return Rejection("UNREALIZED_PNL_UNAVAILABLE", "no se puede evaluar la pérdida diaria total")
         if not _finite_pos(equity) or available_margin is None or not math.isfinite(available_margin):
             return Rejection("RISK_NOT_ESTIMABLE", "patrimonio/margen desconocido")
         self.start_day_if_needed(now_ms, equity)
@@ -191,14 +201,15 @@ class RiskManager:
             return Rejection("MANUAL_HALT")
         if now_ms < s.paused_until_ms:
             return Rejection("PAUSED_CONSECUTIVE_LOSSES", f"hasta {s.paused_until_ms}")
-        if s.day_start_equity > 0 and s.realized_today <= -p.max_daily_loss_pct * s.day_start_equity:
-            return Rejection("DAILY_LOSS_LIMIT", f"{s.realized_today:.2f}")
+        if s.day_start_equity > 0 and s.realized_today + min(unrealized_pnl, 0.0) <= -p.max_daily_loss_pct * s.day_start_equity:
+            return Rejection("DAILY_LOSS_LIMIT", f"realizada={s.realized_today:.2f} no_realizada={unrealized_pnl:.2f}")
         if plan.symbol in s.open_symbols:
             return Rejection("DUPLICATE_POSITION", plan.symbol)
         if len(s.open_symbols) >= p.max_open_positions:
             return Rejection("MAX_POSITIONS", str(len(s.open_symbols)))
-        if sum(s.open_symbols.values()) + plan.notional > p.max_total_notional_x * equity:
-            return Rejection("EXPOSURE_LIMIT", f"{sum(s.open_symbols.values()) + plan.notional:.2f}")
+        total = max(sum(s.open_symbols.values()), exchange_notional) + plan.notional
+        if total > p.max_total_notional_x * equity:
+            return Rejection("EXPOSURE_LIMIT", f"{total:.2f}")
         if plan.margin_required > available_margin:
             return Rejection("INSUFFICIENT_MARGIN", f"{plan.margin_required:.2f} > {available_margin:.2f}")
         if plan.est_risk > plan.risk_budget * (1 + 1e-9):
@@ -212,7 +223,7 @@ class RiskManager:
                 "paused_until_ms": s.paused_until_ms, "manual_halt": s.manual_halt}
 
     def restore(self, d: dict) -> None:
-        self.s = RiskState(open_symbols=dict(d.get("open_symbols", {})), day_start_ms=d.get("day_start_ms", 0),
+        self.s = RiskState(open_symbols=dict(d.get("open_symbols", {})), day_start_ms=d.get("day_start_ms", -1),
                            day_start_equity=d.get("day_start_equity", 0.0), realized_today=d.get("realized_today", 0.0),
                            consecutive_losses=d.get("consecutive_losses", 0), paused_until_ms=d.get("paused_until_ms", 0),
                            manual_halt=d.get("manual_halt", False))

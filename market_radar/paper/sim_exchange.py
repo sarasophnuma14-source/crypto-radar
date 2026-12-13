@@ -29,6 +29,11 @@ class SimExchange(ExchangeAdapter):
         self.fail_next: List[Exception] = []          # se lanza en la próxima ESCRITURA (antes de ejecutar)
         self.ghost_next_write = False                 # ejecuta la escritura pero informa de timeout
         self.fail_conditional = False
+        self.adverse_slippage = Decimal(0)            # desplazamiento ADVERSO del precio de fill de mercado (precio absoluto)
+        self.partial_fraction: Optional[Decimal] = None   # próxima orden de mercado: ejecuta solo esta fracción y queda abierta
+        self.hide_order_queries = 0                   # get_order devuelve None N veces (exchange inconsistente)
+        self.order_query_error: Optional[Exception] = None
+        self.hide_unrealized = False
         self.calls: List[str] = []
 
     # ---- control del test ----
@@ -61,12 +66,23 @@ class SimExchange(ExchangeAdapter):
         return Balance(self.cash, self.cash)
 
     def get_positions(self) -> List[PositionInfo]:
-        return [p for p in self.pos.values() if p.qty != 0]
+        out = []
+        for p in self.pos.values():
+            if p.qty == 0:
+                continue
+            u = None if self.hide_unrealized else (self.prices[p.symbol] - p.entry_price) * p.qty
+            out.append(PositionInfo(p.symbol, p.qty, p.entry_price, u))
+        return out
 
     def get_open_orders(self, symbol: Optional[str] = None) -> List[OrderInfo]:
         return [o for o in self.orders.values() if o.status in ("NEW", "PARTIALLY_FILLED") and (symbol is None or o.symbol == symbol)]
 
     def get_order(self, symbol: str, client_id: str, algo: bool = False) -> Optional[OrderInfo]:
+        if self.order_query_error is not None:
+            raise self.order_query_error
+        if self.hide_order_queries > 0:
+            self.hide_order_queries -= 1
+            return None
         o = self.orders.get(client_id)
         return o if o and o.symbol == symbol else None
 
@@ -82,9 +98,12 @@ class SimExchange(ExchangeAdapter):
         cur = self.pos.get(symbol)
         if reduce_only and (cur is None or (cur.qty > 0) == (side == "BUY")):
             raise BinanceAPIError(400, -2022, "ReduceOnly Order is rejected")
-        px = self.prices[symbol]
-        self._fill(symbol, side, qty, px, client_id)
-        o = OrderInfo(symbol, client_id, str(len(self.orders) + 1), "FILLED", side, "MARKET", qty, qty, px)
+        px = self.prices[symbol] + (self.adverse_slippage if side == "BUY" else -self.adverse_slippage)
+        done, status = qty, "FILLED"
+        if self.partial_fraction is not None:
+            done, status, self.partial_fraction = qty * self.partial_fraction, "PARTIALLY_FILLED", None
+        self._fill(symbol, side, done, px, client_id)
+        o = OrderInfo(symbol, client_id, str(len(self.orders) + 1), status, side, "MARKET", qty, done, px)
         self.orders[client_id] = o
         self._ghost()
         return o
