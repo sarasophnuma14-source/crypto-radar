@@ -140,3 +140,31 @@ Siguen vigentes y probadas: P0-1 (`test_execution_audit`), P0-2, P0-3 (`OosDataL
 
 ### CI
 `.github/workflows/market-radar-ci.yml` (solo `feature/market-radar-futures` y `workflow_dispatch`, permisos de solo lectura, sin secretos): jobs `tests`, `security` (run_bot --check, bypass, escaneo de secretos `.github/scripts/secret_scan.py`) e `integrity` (compilación, pyflakes, ausencia de lock/db/.env versionados, LIVE nunca `true`).
+
+---
+
+## Quinta ronda: R8, modelo de identificadores Algo (base `aad3532`)
+
+**R8 NO está resuelto. `ALGO_RECONCILIATION_VALIDATED` permanece en `False`; Testnet operativo sigue bloqueado.** Testnet, backtest real y OOS: NO EJECUTADOS. LIVE bloqueado.
+
+### Procedencia (limitación crítica)
+La documentación oficial de Binance **no pudo consultarse** desde este entorno (sin resolución DNS / acceso denegado). Los JSON de `test_algo_reconciliation.py` reproducen la forma que el adaptador espera, de memoria; **no son ejemplos oficiales ni capturas de Testnet**. El simulador tampoco es evidencia de compatibilidad.
+
+### Modelo implementado (hipótesis a validar)
+| Dato | Endpoint (hipótesis) | Campo | Uso en el código |
+|---|---|---|---|
+| clientAlgoId | POST/GET/DELETE `/fapi/v1/algoOrder` (parámetro `clientAlgoId`) | `clientAlgoId` | id determinista del bot; clave de consulta/cancelación Algo |
+| algoId | respuestas Algo | `algoId` | `OrderInfo.order_id` (solo con `is_algo`); nunca se usa como orderId |
+| actualOrderId | consulta Algo tras el disparo | `actualOrderId` | `OrderInfo.actual_order_id`; se consulta la orden NORMAL por `orderId` (`GET /fapi/v1/order`) |
+| clientOrderId de la orden resultante | orden normal | `clientOrderId` | NO se asume igual al clientAlgoId |
+| fills | `GET /fapi/v1/userTrades?orderId=` | `orderId` | `Fill.order_id`; atribución de salida por orderId |
+
+### Comportamiento
+`OrderManager.algo_resolution` devuelve LIVE / ABSENT / FIRED_EXECUTED / FIRED_PENDING / FIRED_FAILED / UNPROVEN / ERROR. Un `algoStatus` ausente o no documentado ya no equivale a NEW (antes sí). Una orden disparada solo se da por ejecutada si la orden normal (por `actualOrderId`) existe, es del símbolo y está FILLED. UNPROVEN bloquea entradas (`STATE_NOT_VERIFIED`) con alerta persistente; disparada con posición abierta no duplica SL/TP ni se declara protegida; stop disparado cuya orden normal falló → cierre de emergencia confirmado. `finalize` guarda `exit_evidence` (`ORDER_ID_VERIFIED` / `UNVERIFIED`). Pruebas: `test_algo_reconciliation.py` (20).
+
+### Condiciones para autorizar la validación Testnet
+1. Autorización expresa del titular y credenciales Testnet propias (nunca producción), con `BINANCE_LIVE_ENABLED` ausente.
+2. Contrastar este modelo con la documentación oficial vigente y corregir las hipótesis de la tabla.
+3. Capturar respuestas reales (crear, consultar, abiertas, cancelar, orden resultante del disparo, userTrades) sin claves, y sustituir los fixtures por ellas.
+4. Confirmar en Testnet que `actualOrderId` se rellena al disparo y qué `clientOrderId` tiene la orden resultante.
+5. Solo entonces, y con revisión independiente, cambiar la bandera.

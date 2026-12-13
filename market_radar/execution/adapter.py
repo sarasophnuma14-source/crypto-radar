@@ -12,6 +12,11 @@ from __future__ import annotations
 # Mientras sea False, `run_bot --testnet` (modo operativo) permanece bloqueado; solo la batería de integración puede validarla.
 ALGO_RECONCILIATION_VALIDATED = False
 
+# algoStatus conocidos (documentación NO verificada contra Testnet). Cualquier otro valor se trata como no demostrado.
+ALGO_ACTIVE = frozenset({"NEW"})
+ALGO_FIRED = frozenset({"TRIGGERING", "TRIGGERED", "FINISHED"})
+ALGO_DEAD = frozenset({"CANCELED", "EXPIRED", "REJECTED"})
+
 import hashlib
 import hmac
 import json
@@ -24,7 +29,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
 
-from ..connectors.binance.errors import (BinanceAPIError, ForbiddenEndpoint, IpBannedError, RateLimitError,
+from ..connectors.binance.errors import (BinanceAPIError, ConnectorError, ForbiddenEndpoint, IpBannedError, RateLimitError,
                                          TransientServerError, TransportError)
 from ..connectors.binance.ratelimit import WeightLimiter
 from ..connectors.binance.rest import TransportResponse
@@ -75,6 +80,9 @@ class OrderInfo:
     avg_price: Decimal
     is_algo: bool = False
     trigger_price: Optional[Decimal] = None
+    # Identificadores Algo, siempre separados: order_id == algoId solo si is_algo; actual_order_id es el orderId de la orden
+    # NORMAL creada al dispararse (vacío mientras no se haya disparado). Nunca se consideran intercambiables.
+    actual_order_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +95,7 @@ class Fill:
     fee: Decimal
     realized_pnl: Decimal
     time_ms: int
+    order_id: str = ""
 
 
 class ExchangeAdapter(ABC):
@@ -109,7 +118,11 @@ class ExchangeAdapter(ABC):
     @abstractmethod
     def cancel_order(self, symbol: str, client_id: str, algo: bool = False) -> bool: ...
     @abstractmethod
-    def get_user_trades(self, symbol: str, start_ms: int) -> List[Fill]: ...
+    def get_user_trades(self, symbol: str, start_ms: int, order_id: Optional[str] = None) -> List[Fill]: ...
+
+    def get_order_by_id(self, symbol: str, order_id: str) -> Optional[OrderInfo]:
+        """Orden NORMAL por orderId (p. ej. el actualOrderId de una orden Algo disparada). Sin implementar = no demostrable."""
+        raise ConnectorError("get_order_by_id no implementado")
 
 
 def _d(v: Any) -> Decimal:
@@ -118,9 +131,10 @@ def _d(v: Any) -> Decimal:
 
 def _order(j: Dict[str, Any], algo: bool = False) -> OrderInfo:
     if algo:
-        return OrderInfo(j["symbol"], str(j.get("clientAlgoId", "")), str(j.get("algoId", "")), str(j.get("algoStatus", "NEW")),
+        # un algoStatus ausente NO se interpreta como NEW: queda UNKNOWN y el llamador lo trata como no demostrado
+        return OrderInfo(j["symbol"], str(j.get("clientAlgoId") or ""), str(j.get("algoId") or ""), str(j.get("algoStatus") or "UNKNOWN"),
                          j["side"], str(j.get("orderType", j.get("type", ""))), _d(j.get("quantity")), _d(j.get("executedQty")),
-                         _d(j.get("avgPrice")), True, _d(j.get("triggerPrice")))
+                         _d(j.get("avgPrice")), True, _d(j.get("triggerPrice")), str(j.get("actualOrderId") or ""))
     return OrderInfo(j["symbol"], str(j.get("clientOrderId", "")), str(j.get("orderId", "")), str(j.get("status", "")), j["side"],
                      str(j.get("type", "")), _d(j.get("origQty")), _d(j.get("executedQty")), _d(j.get("avgPrice")))
 
@@ -245,10 +259,21 @@ class BinanceTestnetAdapter(ExchangeAdapter):
                 return None
             raise
 
-    def get_user_trades(self, symbol: str, start_ms: int) -> List[Fill]:
+    def get_order_by_id(self, symbol: str, order_id: str) -> Optional[OrderInfo]:
+        try:
+            return _order(self._signed("GET", "/fapi/v1/order", {"symbol": symbol, "orderId": order_id}))
+        except BinanceAPIError as e:
+            if e.code in ORDER_NOT_FOUND:
+                return None
+            raise
+
+    def get_user_trades(self, symbol: str, start_ms: int, order_id: Optional[str] = None) -> List[Fill]:
+        params: Dict[str, Any] = {"symbol": symbol, "startTime": start_ms}
+        if order_id:
+            params["orderId"] = order_id
         return [Fill(r["symbol"], str(r.get("clientOrderId", "")), r["side"], _d(r["qty"]), _d(r["price"]),
-                     _d(r.get("commission")), _d(r.get("realizedPnl")), int(r["time"]))
-                for r in self._signed("GET", "/fapi/v1/userTrades", {"symbol": symbol, "startTime": start_ms})]
+                     _d(r.get("commission")), _d(r.get("realizedPnl")), int(r["time"]), str(r.get("orderId", "")))
+                for r in self._signed("GET", "/fapi/v1/userTrades", params)]
 
     # ---- escritura ----
     def place_market(self, symbol: str, side: str, qty: Decimal, client_id: str, reduce_only: bool = False) -> OrderInfo:

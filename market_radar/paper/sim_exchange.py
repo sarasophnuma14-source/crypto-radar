@@ -49,8 +49,12 @@ class SimExchange(ExchangeAdapter):
             tp = o.type == "TAKE_PROFIT_MARKET"
             hit = (p >= o.trigger_price) if (o.side == "SELL") == tp else (p <= o.trigger_price)
             if hit:
-                self._fill(symbol, o.side, o.qty, o.trigger_price, o.client_id)
-                self.orders[o.client_id] = _replace(o, "TRIGGERED", o.qty)
+                # como en un exchange real, el disparo crea una orden NORMAL con otro id; la Algo conserva su clientAlgoId
+                actual_cid, actual_id = f"act-{o.client_id}", f"ACT{o.order_id}"
+                self._fill(symbol, o.side, o.qty, o.trigger_price, actual_cid, actual_id)
+                self.orders[actual_cid] = OrderInfo(symbol, actual_cid, actual_id, "FILLED", o.side, "MARKET", o.qty, o.qty, o.trigger_price)
+                from dataclasses import replace
+                self.orders[o.client_id] = replace(o, status="TRIGGERED", executed_qty=o.qty, actual_order_id=actual_id)
                 for s in [x for x in self.orders.values() if x.symbol == symbol and x.is_algo and x.status == "NEW"]:
                     self.orders[s.client_id] = _replace(s, "CANCELED")
 
@@ -91,8 +95,13 @@ class SimExchange(ExchangeAdapter):
         o = self.orders.get(client_id)
         return o if o and o.symbol == symbol else None
 
-    def get_user_trades(self, symbol: str, start_ms: int) -> List[Fill]:
-        return [f for f in self.fills if f.symbol == symbol and f.time_ms >= start_ms]
+    def get_order_by_id(self, symbol: str, order_id: str) -> Optional[OrderInfo]:
+        if self.order_query_error is not None:
+            raise self.order_query_error
+        return next((o for o in self.orders.values() if not o.is_algo and o.order_id == order_id and o.symbol == symbol), None)
+
+    def get_user_trades(self, symbol: str, start_ms: int, order_id: Optional[str] = None) -> List[Fill]:
+        return [f for f in self.fills if f.symbol == symbol and f.time_ms >= start_ms and (not order_id or f.order_id == order_id)]
 
     def place_market(self, symbol, side, qty, client_id, reduce_only=False) -> OrderInfo:
         self._write_guard("market")
@@ -139,7 +148,7 @@ class SimExchange(ExchangeAdapter):
         return True
 
     # ---- interno ----
-    def _fill(self, symbol: str, side: str, qty: Decimal, px: Decimal, cid: str) -> None:
+    def _fill(self, symbol: str, side: str, qty: Decimal, px: Decimal, cid: str, order_id: str = "") -> None:
         signed = qty if side == "BUY" else -qty
         cur = self.pos.get(symbol)
         pnl = Decimal(0)
@@ -156,7 +165,7 @@ class SimExchange(ExchangeAdapter):
         if new_qty == 0:
             del self.pos[symbol]
         self.cash += pnl - fee
-        self.fills.append(Fill(symbol, cid, side, qty, px, fee, pnl, self.t))
+        self.fills.append(Fill(symbol, cid, side, qty, px, fee, pnl, self.t, order_id))
 
 
 def _replace(o: OrderInfo, status: str, executed: Optional[Decimal] = None) -> OrderInfo:

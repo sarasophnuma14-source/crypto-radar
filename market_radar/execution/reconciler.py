@@ -15,17 +15,6 @@ class Reconciler:
         self.ex, self.store, self.om = adapter, store, om
         self.orphans: set = set()
 
-    def _algo_state(self, sym: str, cid: str) -> str:
-        """LIVE (activa), DONE (disparada/terminada), ABSENT (no existe/cancelada) o ERROR (no consultable).
-        Los estados algoStatus provienen de la documentación; no están verificados contra Testnet (ver docs)."""
-        try:
-            o = self.ex.get_order(sym, cid, True)
-        except (ConnectorError, OrderOutcomeUnknown):
-            return "ERROR"
-        if o is None or o.status in ("CANCELED", "EXPIRED", "REJECTED"):
-            return "ABSENT"
-        return "LIVE" if o.status == "NEW" else "DONE"
-
     def _incomplete(self, rep, why: str) -> Dict[str, List[str]]:
         """No se pudo leer el estado real: no se asume nada, se bloquean las entradas y queda una alerta persistente."""
         self.om.reconcile_block = why
@@ -92,13 +81,21 @@ class Reconciler:
                 cid = client_id(sid, role)
                 if cid in live_cids or (role == "T" and plan.get("tp_missing_accepted")):
                     continue
-                st = self._algo_state(sym, cid)
+                st, ev = self.om.algo_resolution(sym, cid)
                 if st == "LIVE":
                     continue
-                if st == "DONE":                          # disparada pero la posición sigue: no se duplica la protección
-                    self.store.append("RECONCILE_TRIGGERED_POSITION_OPEN", symbol=sym, signal_id=sid, order_id=cid)
-                    self.store.raise_alert(f"triggered:{sid}", f"{sym}: orden {cid} disparada y la posición sigue abierta", self.om._clock())
+                if st in ("FIRED_EXECUTED", "FIRED_PENDING", "FIRED_FAILED", "UNPROVEN"):
+                    # disparada (o no demostrable) con la posición abierta: no se duplica la protección ni se declara protegida
+                    self.store.append("RECONCILE_TRIGGERED_POSITION_OPEN", symbol=sym, signal_id=sid, order_id=cid, state=st, **ev)
+                    self.store.raise_alert(f"triggered:{sid}", f"{sym}: orden {cid} {st} y la posición sigue abierta", self.om._clock())
                     rep["triggered_pending"].append(sid)
+                    if st == "UNPROVEN":                  # no se puede demostrar el estado: bloqueo de entradas hasta verificarlo
+                        self._incomplete(rep, f"estado Algo no demostrable para {cid}")
+                    elif st == "FIRED_FAILED" and role == "S":     # el stop se disparó pero su orden no se ejecutó: sin protección
+                        self.om._emergency_close(sid, sym, rec["direction"], abs(pos.qty), "STOP_TRIGGER_ORDER_FAILED", plan)
+                        rep["failed"].append(sid)
+                        dead = True
+                        break
                     continue
                 fixed = True                              # ABSENT o ERROR: colocar es idempotente (-4116 si ya existe)
                 if not self.om._place_cond(sym, side, typ, Decimal(plan[key]), qty, cid, sid):

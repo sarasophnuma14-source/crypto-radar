@@ -16,7 +16,7 @@ from ..domain.models import Instrument
 from ..persistence.store import AuditStore, SignalStatus
 from ..risk.manager import Rejection, RiskManager, RiskParams, SizingPlan, build_plan, round_down, round_up
 from ..strategies.ema20_retest import Signal
-from .adapter import ExchangeAdapter, OrderInfo, OrderOutcomeUnknown
+from .adapter import ALGO_ACTIVE, ALGO_DEAD, ALGO_FIRED, ExchangeAdapter, OrderInfo, OrderOutcomeUnknown
 from .guard import assert_order_allowed
 
 PREFIX = "mr"
@@ -341,6 +341,42 @@ class OrderManager:
         self._emergency_close(sid, sym, d, qty, "RISK_EXCEEDED_AFTER_FILL", pd)
         return None
 
+    def algo_resolution(self, sym: str, cid: str):
+        """Estado demostrable de una orden condicional (clientAlgoId) y la evidencia de sus identificadores.
+        LIVE | ABSENT | FIRED_EXECUTED | FIRED_PENDING | FIRED_FAILED | UNPROVEN | ERROR.
+        Una orden Algo disparada solo se da por ejecutada si la orden NORMAL asociada (actualOrderId, consultada por orderId y no
+        por clientId) existe, pertenece al símbolo y está FILLED. algoId y actualOrderId no se tratan como equivalentes."""
+        ev: Dict = {"client_algo_id": cid}
+        try:
+            o = self.ex.get_order(sym, cid, True)
+        except (ConnectorError, OrderOutcomeUnknown):
+            return "ERROR", ev
+        if o is None:
+            return "ABSENT", ev
+        ev.update(algo_id=o.order_id, algo_status=o.status, actual_order_id=o.actual_order_id)
+        if o.status in ALGO_DEAD:
+            return "ABSENT", ev
+        if o.status in ALGO_ACTIVE:
+            return "LIVE", ev
+        if o.status not in ALGO_FIRED:
+            return "UNPROVEN", ev                      # incluye UNKNOWN (algoStatus ausente) y valores no documentados
+        if not o.actual_order_id:
+            return ("FIRED_PENDING" if o.status == "TRIGGERING" else "UNPROVEN"), ev
+        try:
+            a = self.ex.get_order_by_id(sym, o.actual_order_id)
+        except (ConnectorError, OrderOutcomeUnknown):
+            return "UNPROVEN", ev
+        if a is None or a.symbol != sym or a.order_id != o.actual_order_id:
+            return "UNPROVEN", ev
+        ev.update(actual_status=a.status, actual_executed_qty=str(a.executed_qty))
+        if a.status == "FILLED":
+            return "FIRED_EXECUTED", ev
+        if a.status in ("NEW", "PARTIALLY_FILLED"):
+            return "FIRED_PENDING", ev
+        if a.status in ("CANCELED", "EXPIRED", "REJECTED"):
+            return "FIRED_FAILED", ev
+        return "UNPROVEN", ev
+
     def _place_cond(self, sym, side, typ, price, qty, cid, sid) -> bool:
         for attempt in range(2):
             try:
@@ -403,19 +439,31 @@ class OrderManager:
         fees = sum(float(f.fee) for f in fills)
         pnl_gross = sum(float(f.realized_pnl) for f in fills)
         net = pnl_gross - fees
-        reason, exit_price = "UNKNOWN_EXIT", None
+        reason, exit_price, evidence = "UNKNOWN_EXIT", None, {}
         for role, name in (("S", "STOP_LOSS"), ("T", "TAKE_PROFIT")):
-            o = self.ex.get_order(sym, client_id(sid, role), True)
-            if o is not None and o.status in ("TRIGGERED", "FINISHED", "FILLED"):
+            st, ev = self.algo_resolution(sym, client_id(sid, role))
+            if st in ("FIRED_EXECUTED", "FIRED_PENDING", "FIRED_FAILED", "UNPROVEN") and ev.get("algo_status") in ALGO_FIRED:
                 reason = name
-                exit_price = str(o.trigger_price) if o.trigger_price else None
+                o = self.ex.get_order(sym, client_id(sid, role), True)
+                exit_price = str(o.trigger_price) if o is not None and o.trigger_price else None
+                evidence = dict(ev)
+                if ev.get("actual_order_id"):          # fills de la orden normal disparada, por orderId (no por símbolo)
+                    try:
+                        own = self.ex.get_user_trades(sym, plan["opened_ms"], ev["actual_order_id"])
+                        evidence["exit_fills_by_order_id"] = len(own)
+                        evidence["exit_attribution"] = "ORDER_ID_VERIFIED" if st == "FIRED_EXECUTED" and own else "UNVERIFIED"
+                    except (ConnectorError, OrderOutcomeUnknown):
+                        evidence["exit_attribution"] = "UNVERIFIED"
+                else:
+                    evidence["exit_attribution"] = "UNVERIFIED"
         for role in ("S", "T"):                              # cancelar la pata sobrante (OCO manual)
             try:
                 self.ex.cancel_order(sym, client_id(sid, role), True)
             except ConnectorError:
                 pass
         result = {"net_pnl": net, "gross_pnl": pnl_gross, "fees": fees, "exit_reason": reason, "exit_price": exit_price,
-                  "risk_est": plan["est_risk"], "r_multiple": net / plan["est_risk"] if plan["est_risk"] else None}
+                  "risk_est": plan["est_risk"], "r_multiple": net / plan["est_risk"] if plan["est_risk"] else None,
+                  "exit_evidence": evidence}
         self.store.set_status(sid, SignalStatus.CLOSED, result=result)
         self.store.append("POSITION_CLOSED", symbol=sym, signal_id=sid, **result)
         self.risk.record_close(sym, net, self._clock())
