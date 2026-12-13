@@ -72,7 +72,7 @@ class OrderManager:
             plan = build_plan(sym, sig.direction, entry_ref, sig.stop_price, equity, inst, self.risk.p)
             if isinstance(plan, Rejection):
                 return self._reject(sig, plan)
-            unrealized = None if any(p.unrealized is None for p in positions) else float(sum((p.unrealized for p in positions), Decimal(0)))
+            unrealized = [None if p.unrealized is None else float(p.unrealized) for p in positions]
             exch_notional = float(sum((abs(p.qty) * p.entry_price for p in positions), Decimal(0)))
             rej = self.risk.check_entry(plan, equity, avail, self._clock(), unrealized, exch_notional)
             self.store.put("risk", self.risk.snapshot())
@@ -173,28 +173,32 @@ class OrderManager:
             self.store.append("ENTRY_RESOLVE_ERROR", symbol=sym, signal_id=sid, reason=f"{type(e).__name__}: {e}")
             return "UNRESOLVED"                                                   # sin datos fiables: sigue bloqueado
         pos_ok = pos is not None and (pos.qty > 0) == long
-        executed = o.executed_qty if o is not None else sum((f.qty for f in fills), Decimal(0))
-        if executed > 0 or (o is None and not fills and pos_ok and abs(pos.qty) <= Decimal(plan["qty"])):
+        fill_qty = sum((f.qty for f in fills), Decimal(0))
+        executed = max(o.executed_qty if o is not None else Decimal(0), fill_qty)
+        if executed > 0:
+            # Propiedad demostrada SOLO por clientOrderId (orden o fills). Una posición sin esa evidencia nunca se adopta.
             if not pos_ok:
-                return "UNRESOLVED"        # hubo ejecución pero no hay posición: requiere revisión manual
-            if executed > 0:
-                px = o.avg_price if o is not None and o.avg_price > 0 else (
-                    sum((f.price * f.qty for f in fills), Decimal(0)) / sum((f.qty for f in fills), Decimal(0)) if fills else pos.entry_price)
-                self.store.append("ENTRY_RECOVERED", symbol=sym, signal_id=sid, order_id=cid, price=str(px), qty=str(abs(pos.qty)))
-            else:
-                px = pos.entry_price
-                self.store.append("ENTRY_ADOPTED_FROM_POSITION", symbol=sym, signal_id=sid, order_id=cid, price=str(px),
-                                  qty=str(abs(pos.qty)))
-            plan.update(fill_price=str(px), filled_qty=str(abs(pos.qty)), entry_order=cid,
-                        slippage=float((px - Decimal(plan["entry_ref"])) * abs(pos.qty) * (1 if long else -1)))
-            res = self._protect(sid, sym, d, abs(pos.qty), px, Decimal(plan["stop"]), self._inst(sym), plan)
+                return "UNRESOLVED"        # hubo ejecución pero no hay posición compatible: requiere revisión manual
+            own = min(abs(pos.qty), executed)
+            px = o.avg_price if o is not None and o.avg_price > 0 else (
+                sum((f.price * f.qty for f in fills), Decimal(0)) / fill_qty if fills else pos.entry_price)
+            self.store.append("ENTRY_RECOVERED", symbol=sym, signal_id=sid, order_id=cid, price=str(px), qty=str(own))
+            plan.update(fill_price=str(px), filled_qty=str(own), entry_order=cid,
+                        slippage=float((px - Decimal(plan["entry_ref"])) * own * (1 if long else -1)))
+            res = self._protect(sid, sym, d, own, px, Decimal(plan["stop"]), self._inst(sym), plan)
             if res.status != "OPEN":
                 self.risk.release(sym)
             self.store.clear_alert(sid)
             return res.status
         if o is not None and o.status in ("CANCELED", "EXPIRED", "REJECTED"):
             return self._settle(sid, sym, SignalStatus.FAILED, "NOT_FILLED")
-        if o is None and not fills and not pos_ok and self._clock() - int(plan["opened_ms"]) >= self.risk.p.unresolved_grace_ms:
+        if pos is not None:                # posición sin evidencia de propiedad: huérfana; ni se adopta ni se protege
+            self.store.append("ORPHAN_POSITION_DETECTED", symbol=sym, signal_id=sid, qty=str(pos.qty),
+                              reason="posición sin orden ni fills con el clientOrderId de la señal")
+            self.store.raise_alert(f"orphan:{sym}", f"posición de propiedad desconocida en {sym}; señal {sid} sigue ENTRY_UNRESOLVED",
+                                   self._clock())
+            return "UNRESOLVED"
+        if o is None and not fills and self._clock() - int(plan["opened_ms"]) >= self.risk.p.unresolved_grace_ms:
             return self._settle(sid, sym, SignalStatus.FAILED, "ENTRY_NEVER_REACHED_EXCHANGE")
         return "UNRESOLVED"
 

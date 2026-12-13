@@ -239,5 +239,69 @@ class CostTransparencyTests(unittest.TestCase):
             config_from_dict({"cost_basis": {"slippage": {"basis": "MEASURED", "source": "x"}}})
 
 
+class FundingCoverageTests(unittest.TestCase):
+    """P1-8: OBSERVED_HISTORICAL solo con cobertura completa de las liquidaciones que cruza cada operación."""
+    H = 3_600_000
+    P = 8 * 3_600_000
+
+    def tr(self, sym, a, b, sid="s"):
+        from types import SimpleNamespace
+        return SimpleNamespace(symbol=sym, entry_time_ms=a, exit_time_ms=b, signal_id=sid + sym)
+
+    def cov(self, trades, funding, syms=("AAAUSDT", "BBBUSDT")):
+        return R.funding_coverage(trades, funding, list(syms))
+
+    def test_full_coverage(self):
+        c = self.cov([self.tr("AAAUSDT", self.P - self.H, 2 * self.P + self.H)], {"AAAUSDT": [(self.P, 1e-4), (2 * self.P + 5, 1e-4)]}, ["AAAUSDT"])
+        self.assertEqual((c["basis"], c["settlements_required"], c["settlements_covered"]), ("OBSERVED_HISTORICAL", 2, 2))
+        self.assertEqual(c["uncovered"], {})
+
+    def test_partial_coverage_is_mixed_and_lists_gaps(self):
+        tr = [self.tr("AAAUSDT", self.P - self.H, self.P + self.H), self.tr("BBBUSDT", self.P - self.H, self.P + self.H)]
+        c = self.cov(tr, {"AAAUSDT": [(self.P, 1e-4)]})
+        self.assertEqual(c["basis"], "MIXED")
+        self.assertEqual(c["symbols_with_gaps"], ["BBBUSDT"])
+        self.assertEqual(c["uncovered"]["BBBUSDT"][0]["settlement_ms"], self.P)
+        self.assertEqual(c["symbols_without_data"], ["BBBUSDT"])
+
+    def test_no_coverage_is_not_included(self):
+        c = self.cov([self.tr("AAAUSDT", self.P - self.H, self.P + self.H)], {})
+        self.assertEqual(c["basis"], "NOT_INCLUDED")
+        self.assertEqual(c["settlements_covered"], 0)
+
+    def test_symbols_without_trades_do_not_degrade_coverage(self):
+        c = self.cov([self.tr("AAAUSDT", self.P - self.H, self.P + self.H)], {"AAAUSDT": [(self.P, 1e-4)]})
+        self.assertEqual(c["basis"], "OBSERVED_HISTORICAL")
+        self.assertEqual(c["symbols_without_trades"], ["BBBUSDT"])
+        self.assertEqual(c["uncovered"], {})
+
+    def test_incomplete_funding_for_a_long_open_trade(self):
+        # la operación cruza 3 liquidaciones y el histórico solo tiene la primera
+        c = self.cov([self.tr("AAAUSDT", self.P - self.H, 3 * self.P + self.H)], {"AAAUSDT": [(self.P, 1e-4)]}, ["AAAUSDT"])
+        self.assertEqual((c["basis"], c["settlements_required"], c["settlements_covered"]), ("MIXED", 3, 1))
+        self.assertEqual([m["settlement_ms"] for m in c["uncovered"]["AAAUSDT"]], [2 * self.P, 3 * self.P])
+
+    def test_trade_between_settlements_needs_none_and_report_keeps_approximation_note(self):
+        c = self.cov([self.tr("AAAUSDT", self.P + self.H, self.P + 2 * self.H)], {}, ["AAAUSDT"])
+        self.assertEqual(c["settlements_required"], 0)
+        raw = {}
+        cfg = config_from_dict(raw)
+        bt, _ = one_trade(cfg=cfg)
+        rep = R.cost_report(cfg, raw, bt.trades, metrics(bt.trades, cfg.initial_equity), {"BTCUSDT": [(1, 1e-4)]}, INST)
+        self.assertIn("apertura de la vela", rep["funding"]["mark_price_approximation"])
+        self.assertIn("funding", rep["summary"]["assumed_or_missing_components"] + rep["summary"]["measured_or_observed_components"])
+
+    def test_report_not_fully_observed_when_other_symbol_has_no_data(self):
+        raw = {}
+        cfg = config_from_dict(raw)
+        bt, _ = one_trade(cfg=cfg)
+        # una operación real del backtest que dura menos de una liquidación + una cobertura inexistente: nunca "totalmente observado"
+        t = bt.trades[0]
+        c = R.funding_coverage([self.tr("BTCUSDT", 0, 2 * self.P)], {"BTCUSDT": [(self.P, 1e-4)]}, ["BTCUSDT"])
+        self.assertNotEqual(c["basis"], "OBSERVED_HISTORICAL")
+        self.assertIn("funding", R.cost_report(cfg, raw, [self.tr("BTCUSDT", 0, 2 * self.P)],
+                                               metrics(bt.trades, cfg.initial_equity), {"BTCUSDT": [(self.P, 1e-4)]}, INST)["summary"]["assumed_or_missing_components"])
+
+
 if __name__ == "__main__":
     unittest.main()

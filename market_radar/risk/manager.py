@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence, Union
 
 from ..domain.models import Instrument
 
@@ -152,6 +152,24 @@ class RiskState:
     log: List[str] = field(default_factory=list)
 
 
+def unrealized_loss_total(pnl) -> Optional[float]:
+    """Suma de las pérdidas no realizadas INDIVIDUALES (<= 0). Las ganancias abiertas no compensan pérdidas.
+    Acepta un PnL por posición (secuencia, posiblemente vacía) o un único valor; None/NaN/inf/no numérico -> None (bloquea)."""
+    vals = [pnl] if isinstance(pnl, (int, float, Decimal)) or pnl is None else list(pnl)
+    total = 0.0
+    for v in vals:
+        if v is None or isinstance(v, bool):
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(f):
+            return None
+        total += min(f, 0.0)
+    return total
+
+
 class RiskManager:
     def __init__(self, params: Optional[RiskParams] = None):
         self.p = params or RiskParams()
@@ -188,11 +206,12 @@ class RiskManager:
 
     # ---- puerta de entrada ----
     def check_entry(self, plan: SizingPlan, equity: float, available_margin: float, now_ms: int,
-                    unrealized_pnl: Optional[float] = 0.0, exchange_notional: float = 0.0) -> Optional[Rejection]:
+                    unrealized_pnl: Union[None, float, Sequence[Optional[float]]] = 0.0, exchange_notional: float = 0.0) -> Optional[Rejection]:
         """unrealized_pnl=None significa DESCONOCIDO y bloquea (nunca se asume cero). OrderManager lo pasa siempre explícito.
         exchange_notional: exposición real leída del exchange; se usa si supera a la contabilidad interna."""
         s, p = self.s, self.p
-        if unrealized_pnl is None or not math.isfinite(unrealized_pnl):
+        unrealized_loss = unrealized_loss_total(unrealized_pnl)
+        if unrealized_loss is None:
             return Rejection("UNREALIZED_PNL_UNAVAILABLE", "no se puede evaluar la pérdida diaria total")
         if not _finite_pos(equity) or available_margin is None or not math.isfinite(available_margin):
             return Rejection("RISK_NOT_ESTIMABLE", "patrimonio/margen desconocido")
@@ -201,8 +220,8 @@ class RiskManager:
             return Rejection("MANUAL_HALT")
         if now_ms < s.paused_until_ms:
             return Rejection("PAUSED_CONSECUTIVE_LOSSES", f"hasta {s.paused_until_ms}")
-        if s.day_start_equity > 0 and s.realized_today + min(unrealized_pnl, 0.0) <= -p.max_daily_loss_pct * s.day_start_equity:
-            return Rejection("DAILY_LOSS_LIMIT", f"realizada={s.realized_today:.2f} no_realizada={unrealized_pnl:.2f}")
+        if s.day_start_equity > 0 and s.realized_today + unrealized_loss <= -p.max_daily_loss_pct * s.day_start_equity:
+            return Rejection("DAILY_LOSS_LIMIT", f"realizada={s.realized_today:.2f} no_realizada={unrealized_loss:.2f}")
         if plan.symbol in s.open_symbols:
             return Rejection("DUPLICATE_POSITION", plan.symbol)
         if len(s.open_symbols) >= p.max_open_positions:

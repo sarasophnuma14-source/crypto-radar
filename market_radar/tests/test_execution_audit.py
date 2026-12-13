@@ -71,15 +71,79 @@ class AmbiguousEntryTests(unittest.TestCase):
         self.assertEqual(e.store.active_alerts(), {})
         self.assertIn("ENTRY_RECOVERED", e.store.reconstruct(SID))
 
-    def test_position_without_order_or_fills_is_adopted_and_protected(self):
-        e = Env()
+    def ambiguous_no_evidence(self, e):
         e.ex.ghost_next_write = True
         e.ex.hide_order_queries = 5
         e.om.submit(sig(), 50_000.0)
-        e.ex.get_user_trades = lambda s, t: []                               # exchange inconsistente: ni orden ni fills
+        e.ex.get_user_trades = lambda s, t: []                               # ni orden ni fills con el clientOrderId
+
+    def assert_not_adopted(self, e):
+        self.assertEqual(e.om.resolve_unresolved(), {SID: "UNRESOLVED"})
+        self.assertEqual(e.status(), SignalStatus.ENTRY_UNRESOLVED)
+        self.assertEqual(e.ex.get_open_orders(), [])                         # ningún SL/TP sobre posición ajena
+        self.assertEqual(e.ex.calls.count("market"), 1)                      # ninguna segunda entrada
+        self.assertIn(SID, e.store.active_alerts())
+        self.assertIn("BTCUSDT", e.risk.s.open_symbols)
+        self.assertEqual(e.om.submit(sig(sid="BTCUSDT:LONG:9"), 50_000.0).reason, "SYMBOL_BLOCKED_UNRESOLVED_ENTRY")
+        self.assertNotIn("ENTRY_ADOPTED_FROM_POSITION", e.store.reconstruct(SID))
+        self.assertNotIn("ENTRY_RECOVERED", e.store.reconstruct(SID))
+
+    def test_manual_long_position_is_not_adopted_by_ambiguous_long_entry(self):
+        e = Env()
+        e.ex.fail_next = [OrderOutcomeUnknown("timeout")]                    # el bot no llegó a ejecutar nada
+        e.om.submit(sig(), 50_000.0)
+        e.ex.place_market("BTCUSDT", "BUY", D("0.01"), "manual-btc")        # posición manual LONG, menor que la planificada
+        e.ex.get_user_trades = lambda s, t: []
+        before = e.ex.calls.count("market")
+        self.assertEqual(e.om.resolve_unresolved(), {SID: "UNRESOLVED"})
+        self.assertEqual(e.ex.calls.count("market"), before)                 # ninguna segunda entrada
+        self.assertEqual(e.ex.get_open_orders(), [])
+        self.assertEqual(e.status(), SignalStatus.ENTRY_UNRESOLVED)
+        self.assertIn("ORPHAN_POSITION_DETECTED", e.store.reconstruct(SID))
+        self.assertIn("orphan:BTCUSDT", e.store.active_alerts())
+        e.now += 10 * e.params.unresolved_grace_ms                           # ni el periodo de gracia la libera
+        self.assertEqual(e.om.resolve_unresolved(), {SID: "UNRESOLVED"})
+
+    def test_position_of_other_system_with_smaller_qty_without_evidence_is_not_adopted(self):
+        e = Env()
+        self.ambiguous_no_evidence(e)        # la posición del propio bot existe pero SIN evidencia de propiedad -> tampoco se adopta
+        self.assert_not_adopted(e)
+        self.assertIn("ORPHAN_POSITION_DETECTED", e.store.reconstruct(SID))
+
+    def test_opposite_direction_position_is_not_adopted(self):
+        e = Env()
+        e.ex.fail_next = [OrderOutcomeUnknown("timeout")]
+        e.om.submit(sig(), 50_000.0)
+        e.ex.place_market("BTCUSDT", "SELL", D("0.01"), "manual-short")
+        e.ex.get_user_trades = lambda s, t: []
+        e.now += 10 * e.params.unresolved_grace_ms
+        self.assertEqual(e.om.resolve_unresolved(), {SID: "UNRESOLVED"})
+        self.assertEqual(e.ex.get_open_orders(), [])
+        self.assertEqual(e.status(), SignalStatus.ENTRY_UNRESOLVED)
+
+    def test_order_and_fills_with_correct_client_id_recover_and_protect(self):
+        e = Env()
+        e.ex.ghost_next_write = True
+        e.ex.hide_order_queries = 4
+        e.om.submit(sig(), 50_000.0)
         self.assertEqual(e.om.resolve_unresolved(), {SID: "OPEN"})
-        self.assertIn("ENTRY_ADOPTED_FROM_POSITION", e.store.reconstruct(SID))
-        self.assertEqual(len(e.ex.get_open_orders()), 2)
+        self.assertEqual(len(e.market_fills()), 1)
+        self.assertEqual({o.type for o in e.ex.get_open_orders()}, {"STOP_MARKET", "TAKE_PROFIT_MARKET"})
+
+    def test_restart_during_unproven_position_keeps_block_and_manual_resolution_is_audited(self):
+        path = os.path.join(tempfile.mkdtemp(), "s.sqlite3")
+        e = Env(path)
+        self.ambiguous_no_evidence(e)
+        e.restart(path)
+        rep = e.rec.reconcile()
+        self.assertEqual(rep["unresolved"], [SID])
+        self.assertIn("BTCUSDT", rep["orphans"])                             # posición sin propiedad demostrada: huérfana
+        self.assertIn("BTCUSDT", e.risk.s.open_symbols)
+        self.assertEqual(e.status(), SignalStatus.ENTRY_UNRESOLVED)
+        self.assertEqual(e.ex.get_open_orders(), [])
+        self.assertEqual(e.om.submit(sig(sid="BTCUSDT:LONG:9"), 50_000.0).reason, "SYMBOL_BLOCKED_UNRESOLVED_ENTRY")
+        e.om.mark_resolved_manually(SID, "revisado por operador")
+        self.assertIn("MANUAL_RESOLUTION", str(e.store.events(SID)))
 
     def test_timeout_without_execution_blocks_symbol_until_grace_then_releases(self):
         e = Env()
@@ -392,3 +456,55 @@ class DailyLossAndRestoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnrealizedPerPositionTests(unittest.TestCase):
+    """P0-7: solo cuentan las pérdidas individuales; las ganancias abiertas no compensan nada."""
+
+    def rm(self, realized=0.0):
+        rm = RiskManager(RiskParams())
+        rm.start_day_if_needed(NOW, 10_000.0)
+        if realized:
+            rm.record_close("X", realized, NOW)
+        return rm
+
+    def test_loss_total_math(self):
+        from market_radar.risk.manager import unrealized_loss_total as f
+        self.assertEqual(f([-500.0, 400.0]), -500.0)
+        self.assertEqual(f([-500.0, -400.0]), -900.0)
+        self.assertEqual(f([500.0, 400.0]), 0.0)
+        self.assertEqual(f([]), 0.0)
+        for bad in ([None], [float("nan")], [float("inf")], [-1.0, None], ["x"], [True], None):
+            self.assertIsNone(f(bad), bad)
+
+    def plan(self):
+        from market_radar.tests.test_risk_math import PortfolioLimits
+        return PortfolioLimits().plan("BTCUSDT")
+
+    def test_mixed_positions_gain_does_not_offset_loss(self):
+        # límite diario 3 % de 10 000 = 300: BTC -500 / ETH +400 debe bloquear (con el agregado -100 no bloquearía)
+        self.assertEqual(self.rm().check_entry(self.plan(), 10_000.0, 10_000.0, NOW, [-500.0, 400.0]).reason, "DAILY_LOSS_LIMIT")
+        self.assertIsNone(self.rm().check_entry(self.plan(), 10_000.0, 10_000.0, NOW, [500.0, 400.0]))
+
+    def test_realized_plus_unrealized_and_exact_threshold(self):
+        lim = RiskParams().max_daily_loss_pct * 10_000.0
+        rm = self.rm(-200.0)
+        self.assertIsNone(rm.check_entry(self.plan(), 10_000.0, 10_000.0, NOW, [-(lim - 200.0) + 0.01]))
+        self.assertEqual(rm.check_entry(self.plan(), 10_000.0, 10_000.0, NOW, [-(lim - 200.0)]).reason, "DAILY_LOSS_LIMIT")
+        self.assertEqual(self.rm(-200.0).check_entry(self.plan(), 10_000.0, 10_000.0, NOW, [-150.0, -150.0]).reason,
+                         "DAILY_LOSS_LIMIT")
+
+    def test_invalid_pnl_blocks(self):
+        for bad in (None, [None], [float("nan")], [float("inf")], [-float("inf")]):
+            self.assertEqual(self.rm().check_entry(self.plan(), 10_000.0, 10_000.0, NOW, bad).reason, "UNREALIZED_PNL_UNAVAILABLE")
+
+    def test_order_manager_uses_per_position_pnl(self):
+        e = Env()
+        e.risk.start_day_if_needed(NOW, 10_000.0)
+        e.ex.set_price("ETHUSDT", 3_000.0)
+        e.ex.set_price("SOLUSDT", 100.0)
+        e.ex.place_market("ETHUSDT", "BUY", D("1"), "m-eth")
+        e.ex.place_market("SOLUSDT", "BUY", D("100"), "m-sol")
+        e.ex.set_price("ETHUSDT", 2_650.0)                  # -350
+        e.ex.set_price("SOLUSDT", 104.0)                    # +400
+        self.assertEqual(e.om.submit(sig(), 50_000.0).reason, "DAILY_LOSS_LIMIT")

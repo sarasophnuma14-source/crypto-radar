@@ -96,3 +96,17 @@ Cada hallazgo se corrige con pruebas que lo reproducen. Testnet y el backtest re
 | P1-5 Pérdida diaria | Pérdida realizada + PnL no realizado negativo; si el no realizado no está disponible → `UNREALIZED_PNL_UNAVAILABLE` (bloquea); exposición = máx(interna, exchange); estado de riesgo persistido y restaurado. | `test_execution_audit.py` |
 
 Limitación: borrar `oos_lock.json` elude el candado; fijar el hash externamente con `--pin-lock`.
+
+---
+
+## Tercera auditoría correctiva (commit base `9b34bd5`)
+
+Testnet y el backtest real siguen **NO EJECUTADOS**; OOS no ejecutado ni revelado; LIVE bloqueado.
+
+| Hallazgo | Corrección | Pruebas (fallan con el código anterior) |
+|---|---|---|
+| P0-6 Adopción de posiciones | Eliminada la rama `ENTRY_ADOPTED_FROM_POSITION`. Solo se recupera con orden o fills que lleven el `clientOrderId` de la señal; se protege como máximo la cantidad evidenciada. Una posición sin esa evidencia → `ORPHAN_POSITION_DETECTED`, alerta `orphan:{símbolo}`, señal en `ENTRY_UNRESOLVED`, símbolo bloqueado, sin SL/TP; el periodo de gracia no la libera. Resolución manual (`mark_resolved_manually`) auditada. | `AmbiguousEntryTests`: posición manual LONG, otro sistema con menor cantidad, dirección contraria, recuperación con clientOrderId, reinicio, sin segunda entrada |
+| P0-7 PnL no realizado | `unrealized_loss_total` suma `min(pnl_i, 0)` por posición; `check_entry` acepta la lista. `None`/NaN/inf/no numérico → `UNREALIZED_PNL_UNAVAILABLE`. El umbral exacto bloquea (`<=`). `OrderManager` pasa un PnL por posición. | `UnrealizedPerPositionTests` (-500/+400 → -500; -500/-400 → -900; +500/+400 → 0; -200 y -150 → -350; inválidos; umbral exacto; integración con exchange simulado) y reinicio (`test_restart_restores_pause_halt_and_daily_loss`) |
+| P1-8 Cobertura de funding | `funding_coverage`: exige cada liquidación (00/08/16 UTC, ±5 min) que cruza cada operación. `OBSERVED_HISTORICAL` solo con cobertura completa; `MIXED` parcial; `NOT_INCLUDED` sin datos aplicables. Informa símbolos y liquidaciones sin cobertura y símbolos sin operaciones. Se mantiene la aproximación del mark price con la apertura de vela. | `FundingCoverageTests` |
+
+Nota: `test_position_without_order_or_fills_is_adopted_and_protected` codificaba el comportamiento inseguro y se sustituyó por las pruebas negativas anteriores (cambio de requisito, no ocultación de un fallo).

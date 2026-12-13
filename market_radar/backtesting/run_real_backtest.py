@@ -89,6 +89,41 @@ def load_dir(data_dir: Path):
     return candles, insts, funding, spans
 
 
+FUNDING_PERIOD_MS = 8 * 3_600_000
+FUNDING_TOLERANCE_MS = 5 * 60_000
+
+
+def funding_coverage(trades, funding, symbols) -> Dict:
+    """Cobertura REAL del funding: para cada operación se exigen todas las liquidaciones (00/08/16 UTC) que cruza.
+    Una liquidación está cubierta si existe un registro de funding de ese símbolo a ±5 min. Se listan los huecos."""
+    required = covered = 0
+    missing: Dict[str, list] = {}
+    traded = set()
+    for t in trades:
+        traded.add(t.symbol)
+        rates = [ft for ft, _ in funding.get(t.symbol, [])]
+        k = -(-t.entry_time_ms // FUNDING_PERIOD_MS) * FUNDING_PERIOD_MS
+        while k <= t.exit_time_ms:
+            required += 1
+            if any(abs(ft - k) <= FUNDING_TOLERANCE_MS for ft in rates):
+                covered += 1
+            else:
+                missing.setdefault(t.symbol, []).append({"settlement_ms": k, "signal_id": t.signal_id})
+            k += FUNDING_PERIOD_MS
+    has_data = sorted(s for s in symbols if funding.get(s))
+    if required == 0:
+        basis = "OBSERVED_HISTORICAL" if has_data else "NOT_INCLUDED"
+    elif covered == required:
+        basis = "OBSERVED_HISTORICAL"
+    else:
+        basis = "MIXED" if covered else "NOT_INCLUDED"
+    return {"basis": basis, "settlements_required": required, "settlements_covered": covered,
+            "symbols_with_data": has_data, "symbols_without_data": sorted(set(symbols) - set(has_data)),
+            "symbols_traded": sorted(traded), "symbols_without_trades": sorted(set(symbols) - traded),
+            "uncovered": {s: m for s, m in sorted(missing.items())},
+            "symbols_with_gaps": sorted(missing)}
+
+
 def cost_report(cfg, raw, trades, metrics_all, funding, insts) -> Dict:
     """Cada componente de coste se declara por separado: modelo, origen (ASSUMED/MEASURED/OBSERVED) y total aplicado."""
     basis = cost_basis(raw, cfg)
@@ -101,7 +136,7 @@ def cost_report(cfg, raw, trades, metrics_all, funding, insts) -> Dict:
             "default_bps_assumed": cfg.risk.slippage_bps, "basis": slip_basis, "source": basis["slippage"]["source"],
             "symbols_measured": sorted(overrides) if slip_measured else [],
             "symbols_assumed": [s for s in syms if not (slip_measured and s in overrides)]}
-    with_f = sorted(s for s in syms if funding.get(s))
+    cov = funding_coverage(trades, funding, syms)
     comps = {
         "commission": {"model": "taker, por lado (entrada y salida)", "bps_per_side": cfg.risk.taker_fee_bps,
                        "basis": basis["commission"]["basis"], "source": basis["commission"]["source"],
@@ -109,11 +144,11 @@ def cost_report(cfg, raw, trades, metrics_all, funding, insts) -> Dict:
         "slippage_entry": {**slip, "applied_total": metrics_all["slippage_entry"]},
         "slippage_exit": {**slip, "applied_total": metrics_all["slippage_exit"]},
         "funding": {"model": "tasas históricas reales aplicadas sobre el nocional (precio de mark aproximado con la apertura de la vela)",
-                    "basis": "OBSERVED_HISTORICAL" if with_f else "NOT_INCLUDED",
-                    "symbols_with_data": with_f, "symbols_without_data": [s for s in syms if s not in with_f],
+                    **cov, "mark_price_approximation": "apertura de la vela (no mark price real)",
                     "applied_total": metrics_all["funding"]},
     }
     assumed = [k for k, v in comps.items() if v["basis"] in ("ASSUMED", "MIXED", "NOT_INCLUDED")]
+    comps["funding"]["approximation"] = "valor aproximado: nocional con la apertura de la vela"
     comps["summary"] = {"assumed_or_missing_components": assumed,
                         "measured_or_observed_components": [k for k, v in comps.items() if k != "summary" and k not in assumed],
                         "statement": ("Componentes SUPUESTOS o ausentes: " + ", ".join(assumed)) if assumed else
