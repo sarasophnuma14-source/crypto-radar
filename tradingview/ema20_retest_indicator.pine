@@ -9,6 +9,8 @@ int priorBars = input.int(3, "Prior closes on opposite side", minval=1)
 int maxWait = input.int(10, "Retest window (bars)", minval=1)
 float maxPenAtr = input.float(0.5, "Max EMA penetration (ATR)", minval=0, step=0.05)
 int slopeLookback = input.int(5, "EMA slope lookback", minval=1)
+int minCandles = input.int(60, "Minimum warmup candles", minval=20)
+int maxSignalAgeMs = input.int(270000, "Maximum signal age (ms)", minval=1)
 float minSlope = input.float(0.00005, "Minimum EMA slope / bar", minval=0, step=0.00001)
 float slBuffer = input.float(0.25, "SL ATR buffer", minval=0, step=0.05)
 float rr = input.float(2.0, "Risk / reward", minval=0.1, step=0.1)
@@ -40,7 +42,7 @@ float signalEntry = na
 float signalStop = na
 float signalTarget = na
 
-if barstate.isconfirmed and chartOk and not na(atr) and not na(ema20[slopeLookback])
+if barstate.isconfirmed and chartOk and bar_index + 1 >= minCandles and not na(atr) and not na(ema20[slopeLookback])
     // Existing wait is evaluated before detecting a fresh breakout, matching the Python engine.
     if waiting != 0
         int age = bar_index - breakoutBar
@@ -85,9 +87,10 @@ if longSignal or shortSignal
     pendingDirection := longSignal ? 1 : -1
     pendingSignalBar := bar_index
 if barstate.isnew and pendingDirection != 0 and bar_index > pendingSignalBar
+    bool signalFresh = na(time_close[1]) or time - time_close[1] <= maxSignalAgeMs
     float entry = open
     float risk = pendingDirection == 1 ? entry - pendingStop : pendingStop - entry
-    if risk > syminfo.mintick
+    if signalFresh and risk > syminfo.mintick
         float target = pendingDirection == 1 ? entry + rr * risk : entry - rr * risk
         string side = pendingDirection == 1 ? "LONG" : "SHORT"
         string msg = '{"system":"EMA20 Retest","symbol":"' + syminfo.ticker + '","interval":"' + timeframe.period + '","direction":"' + side + '","entry":' + str.tostring(entry, format.mintick) + ',"stop":' + str.tostring(pendingStop, format.mintick) + ',"target":' + str.tostring(target, format.mintick) + ',"rr":' + str.tostring(rr) + ',"bar_time":' + str.tostring(time) + '}'
