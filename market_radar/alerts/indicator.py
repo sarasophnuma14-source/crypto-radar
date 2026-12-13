@@ -11,7 +11,7 @@ import urllib.request
 from dataclasses import asdict, dataclass
 from typing import Callable, Optional
 
-from ..persistence.store import AuditStore
+from ..persistence.store import AuditStore, SignalStatus
 from ..strategies.ema20_retest import Signal
 
 
@@ -50,8 +50,7 @@ class IndicatorAlertService:
         risk = (entry_reference - signal.stop_price if signal.direction == "LONG"
                 else signal.stop_price - entry_reference)
         if risk <= 0:
-            self.store.set_status(signal.signal_id, __import__(
-                "market_radar.persistence.store", fromlist=["SignalStatus"]).SignalStatus.REJECTED,
+            self.store.set_status(signal.signal_id, SignalStatus.REJECTED,
                 result={"reason": "STOP_ON_WRONG_SIDE_OF_REFERENCE_PRICE"})
             self.store.append("INDICATOR_ALERT_REJECTED", symbol=signal.symbol,
                               direction=signal.direction, signal_id=signal.signal_id,
@@ -63,8 +62,7 @@ class IndicatorAlertService:
             entry_reference, signal.stop_price, target, risk / entry_reference * 100,
             self.rr, signal.breakout_time_ms, signal.confirm_time_ms,
         )
-        self.store.set_status(signal.signal_id, __import__(
-            "market_radar.persistence.store", fromlist=["SignalStatus"]).SignalStatus.REJECTED,
+        self.store.set_status(signal.signal_id, SignalStatus.ALERTED,
             plan=asdict(alert), result={"mode": "ALERT_ONLY", "orders_sent": False})
         self.store.append("INDICATOR_ALERT_PUBLISHED", symbol=signal.symbol,
                           direction=signal.direction, signal_id=signal.signal_id,
