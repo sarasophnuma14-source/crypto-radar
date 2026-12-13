@@ -19,7 +19,9 @@ PKG = Path(__file__).resolve().parents[1]
 # Garantía de solo lectura: aplica a todo salvo la capa de ejecución (testnet/paper), que desde la fase F existe de forma
 # deliberada y está protegida por la barrera central (ver test_execution.py y execution/guard.py).
 EXECUTION_DIR = "execution"
-SOURCES = [p for p in PKG.rglob("*.py") if not {"tests", EXECUTION_DIR} & set(p.relative_to(PKG).parts)]
+# paper/sim_exchange.py es un exchange simulado en memoria (sin red ni credenciales).
+SOURCES = [p for p in PKG.rglob("*.py")
+           if not {"tests", EXECUTION_DIR} & set(p.relative_to(PKG).parts) and p.name != "sim_exchange.py"]
 
 
 class LiveFlagTests(unittest.TestCase):
