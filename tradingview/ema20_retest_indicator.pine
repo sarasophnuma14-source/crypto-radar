@@ -1,0 +1,97 @@
+//@version=6
+indicator("Crypto Radar · EMA20 Retest", overlay=true, max_lines_count=100, max_labels_count=100)
+
+// Faithful visual port of market_radar/strategies/ema20_retest.py.
+// Signals are confirmed on CLOSED candles. This indicator never places orders.
+int emaLen = input.int(20, "EMA period", minval=2)
+int atrLen = input.int(14, "ATR period", minval=1)
+int priorBars = input.int(3, "Prior closes on opposite side", minval=1)
+int maxWait = input.int(10, "Retest window (bars)", minval=1)
+float maxPenAtr = input.float(0.5, "Max EMA penetration (ATR)", minval=0, step=0.05)
+int slopeLookback = input.int(5, "EMA slope lookback", minval=1)
+float minSlope = input.float(0.00005, "Minimum EMA slope / bar", minval=0, step=0.00001)
+float slBuffer = input.float(0.25, "SL ATR buffer", minval=0, step=0.05)
+float rr = input.float(2.0, "Risk / reward", minval=0.1, step=0.1)
+bool require3m = input.bool(true, "Only allow 3-minute chart")
+
+float ema20 = ta.ema(close, emaLen)
+float atr = ta.atr(atrLen)
+float slope = (ema20 - ema20[slopeLookback]) / ema20 / slopeLookback
+bool chartOk = not require3m or timeframe.isminutes and timeframe.multiplier == 3
+
+bool priorBelow = true
+bool priorAbove = true
+for i = 1 to priorBars
+    priorBelow := priorBelow and close[i] < ema20[i]
+    priorAbove := priorAbove and close[i] > ema20[i]
+
+var int waiting = 0 // 1 long, -1 short, 0 idle
+var int breakoutBar = na
+var float breakoutPrice = na
+var float retestExtreme = na
+
+bool longSignal = false
+bool shortSignal = false
+float signalEntry = na
+float signalStop = na
+float signalTarget = na
+
+if barstate.isconfirmed and chartOk and not na(atr) and not na(ema20[slopeLookback])
+    // Existing wait is evaluated before detecting a fresh breakout, matching the Python engine.
+    if waiting != 0
+        int age = bar_index - breakoutBar
+        bool invalid = waiting == 1 ? close <= ema20 : close >= ema20
+        if invalid or age > maxWait
+            waiting := 0
+            breakoutBar := na
+            retestExtreme := na
+        else
+            retestExtreme := waiting == 1 ? math.min(nz(retestExtreme, low), low) : math.max(nz(retestExtreme, high), high)
+            bool touch = waiting == 1 ? low <= ema20 : high >= ema20
+            float penetration = waiting == 1 ? ema20 - low : high - ema20
+            bool rejection = waiting == 1 ? close > open : close < open
+            bool slopeOk = waiting == 1 ? slope >= minSlope : -slope >= minSlope
+            if touch and penetration <= maxPenAtr * atr and rejection and slopeOk
+                // Next-bar open is the historical proxy for the next available price.
+                signalEntry := na
+                signalStop := waiting == 1 ? retestExtreme - slBuffer * atr : retestExtreme + slBuffer * atr
+                longSignal := waiting == 1
+                shortSignal := waiting == -1
+                waiting := 0
+                breakoutBar := na
+                retestExtreme := na
+
+    if waiting == 0 and not longSignal and not shortSignal
+        if close > ema20 and priorBelow
+            waiting := 1
+            breakoutBar := bar_index
+            breakoutPrice := close
+            retestExtreme := na
+        else if close < ema20 and priorAbove
+            waiting := -1
+            breakoutBar := bar_index
+            breakoutPrice := close
+            retestExtreme := na
+
+// Compute levels from the following bar's open to avoid pretending the confirmation close was executable.
+var float pendingStop = na
+var int pendingDirection = 0
+if longSignal or shortSignal
+    pendingStop := signalStop
+    pendingDirection := longSignal ? 1 : -1
+if barstate.isnew and pendingDirection != 0
+    float entry = open
+    float risk = pendingDirection == 1 ? entry - pendingStop : pendingStop - entry
+    if risk > syminfo.mintick
+        float target = pendingDirection == 1 ? entry + rr * risk : entry - rr * risk
+        string side = pendingDirection == 1 ? "LONG" : "SHORT"
+        string msg = '{"system":"EMA20 Retest","symbol":"' + syminfo.ticker + '","interval":"' + timeframe.period + '","direction":"' + side + '","entry":' + str.tostring(entry, format.mintick) + ',"stop":' + str.tostring(pendingStop, format.mintick) + ',"target":' + str.tostring(target, format.mintick) + ',"rr":' + str.tostring(rr) + ',"bar_time":' + str.tostring(time) + '}'
+        alert(msg, alert.freq_once_per_bar)
+        label.new(bar_index, entry, side + "\nEntry " + str.tostring(entry, format.mintick) + "\nSL " + str.tostring(pendingStop, format.mintick) + "\nTP " + str.tostring(target, format.mintick), style=pendingDirection == 1 ? label.style_label_up : label.style_label_down, color=pendingDirection == 1 ? color.new(color.green, 0) : color.new(color.red, 0), textcolor=color.white)
+    pendingDirection := 0
+    pendingStop := na
+
+plot(ema20, "EMA20", color=color.orange, linewidth=2)
+plotshape(longSignal, title="LONG confirmed", style=shape.triangleup, location=location.belowbar, color=color.lime, size=size.small, text="EMA20 L")
+plotshape(shortSignal, title="SHORT confirmed", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small, text="EMA20 S")
+bgcolor(not chartOk ? color.new(color.orange, 88) : na, title="Wrong timeframe warning")
