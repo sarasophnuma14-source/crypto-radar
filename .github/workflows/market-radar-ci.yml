@@ -3,7 +3,7 @@ name: market-radar-ci
 # Limitado a la rama autorizada del módulo. No despliega, no usa secretos y no toca workflows de producción.
 on:
   push:
-    branches: [feature/market-radar-futures]
+    branches: [feature/market-radar-futures, feature/ema20-indicator-agent]
   workflow_dispatch:
 
 permissions:
