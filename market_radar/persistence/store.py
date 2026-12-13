@@ -17,7 +17,8 @@ from ..logging_utils import redact
 
 
 class SignalStatus(str, Enum):
-    CLAIMED = "CLAIMED"          # reservada para ejecución (nadie más puede entrar con este id)
+    CLAIMED = "CLAIMED"          # reserva idempotente de señal
+    ALERTED = "ALERTED"          # señal informativa publicada; no implica ejecución
     REJECTED = "REJECTED"        # rechazada por riesgo/validación
     ENTRY_SENT = "ENTRY_SENT"
     ENTRY_UNRESOLVED = "ENTRY_UNRESOLVED"   # resultado ambiguo (timeout/inconsistencia): se mantiene la reserva y se bloquea el símbolo
