@@ -15,7 +15,7 @@ Set environment variables on the host (never paste tokens into source control or
 - `EMA20_ALERT_TELEGRAM_BOT_TOKEN`
 - `EMA20_ALERT_TELEGRAM_CHAT_ID`
 
-Create a notifier with `telegram_notifier()` and pass it to `IndicatorAlertService(store, notifier)`. The service raises if credentials are absent; alert generation itself can run without Telegram by leaving notifier unset.
+Run the standalone read-only service from the repository root with `python -m market_radar.runtime.indicator_agent --telegram`. It creates `ema20_indicator_agent.sqlite3` by default. Set the two environment variables before starting. Without `--telegram`, signals are persisted and printed locally. The lower-level `telegram_notifier()` can also be passed to `IndicatorAlertService(store, notifier)` by another host application.
 
 ## TradingView
 1. Open TradingView Pine Editor and paste `tradingview/ema20_retest_indicator.pine`.
