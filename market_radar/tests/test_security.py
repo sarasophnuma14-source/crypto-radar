@@ -16,7 +16,10 @@ from market_radar.logging_utils import JsonFormatter, REDACTED, redact
 from .helpers import FakeTransport, fixture, ok
 
 PKG = Path(__file__).resolve().parents[1]
-SOURCES = [p for p in PKG.rglob("*.py") if "tests" not in p.relative_to(PKG).parts]
+# Garantía de solo lectura: aplica a todo salvo la capa de ejecución (testnet/paper), que desde la fase F existe de forma
+# deliberada y está protegida por la barrera central (ver test_execution.py y execution/guard.py).
+EXECUTION_DIR = "execution"
+SOURCES = [p for p in PKG.rglob("*.py") if not {"tests", EXECUTION_DIR} & set(p.relative_to(PKG).parts)]
 
 
 class LiveFlagTests(unittest.TestCase):
@@ -136,9 +139,10 @@ class ReadOnlyGuaranteeTests(unittest.TestCase):
         for bad in ("POST", "PUT", "DELETE", "Authorization", "X-MBX"):
             self.assertNotIn(bad, text)
 
-    def test_execution_package_is_empty_in_phase_d(self):
+    def test_execution_package_is_a_closed_set(self):
+        # Ningún módulo de ejecución nuevo puede aparecer sin revisión explícita de este test.
         files = sorted(p.name for p in (PKG / "execution").iterdir() if p.suffix == ".py")
-        self.assertEqual(files, ["__init__.py"])
+        self.assertEqual(files, ["__init__.py", "adapter.py", "credentials.py", "guard.py", "order_manager.py", "reconciler.py"])
         self.assertNotIn("def ", (PKG / "execution/__init__.py").read_text())
 
     def test_tradfi_adapter_is_stub(self):
