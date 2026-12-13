@@ -168,3 +168,42 @@ La documentación oficial de Binance **no pudo consultarse** desde este entorno 
 3. Capturar respuestas reales (crear, consultar, abiertas, cancelar, orden resultante del disparo, userTrades) sin claves, y sustituir los fixtures por ellas.
 4. Confirmar en Testnet que `actualOrderId` se rellena al disparo y qué `clientOrderId` tiene la orden resultante.
 5. Solo entonces, y con revisión independiente, cambiar la bandera.
+
+
+---
+
+## Sexta ronda: contrato REST Algo contrastado con documentación oficial (13-12-2026)
+
+**Alcance:** revisión documental y corrección estática de parámetros. No se ejecutaron peticiones firmadas, órdenes ni pruebas contra Testnet.
+
+Fuente oficial consultada: Binance Developer Documentation, USDⓈ-M Futures REST API — Trade:
+https://developers.binance.com/en/docs/derivatives/usds-margined-futures/trade/rest-api
+
+### Contrato confirmado
+
+| Operación | Endpoint | Parámetros relevantes confirmados |
+|---|---|---|
+| Crear condicional | POST `/fapi/v1/algoOrder` | `algoType=CONDITIONAL`, `symbol`, `side`, `type`, `triggerPrice`, `quantity`, `reduceOnly`, `clientAlgoId` según el tipo de orden |
+| Consultar Algo | GET `/fapi/v1/algoOrder` | `algoId` o `clientAlgoId`; no requiere `symbol` |
+| Cancelar Algo | DELETE `/fapi/v1/algoOrder` | `algoId` o `clientAlgoId`; no requiere `symbol` |
+| Listar Algo abiertas | GET `/fapi/v1/openAlgoOrders` | `symbol` es opcional |
+| Consultar orden normal disparada | GET `/fapi/v1/order` | `symbol` y `orderId` o `origClientOrderId` |
+| Consultar fills | GET `/fapi/v1/userTrades` | `symbol`; `orderId` puede filtrar los fills de la orden resultante |
+
+La documentación confirma que `actualOrderId` es una cadena vacía mientras la Algo no se dispara y contiene el `orderId` de la orden normal al dispararse. El identificador de cliente de esa orden normal no debe confundirse con `clientAlgoId`.
+
+### Corrección aplicada en esta ronda
+
+- `get_order(..., algo=True)` ya no envía `symbol` a `GET /fapi/v1/algoOrder`; consulta por `clientAlgoId`.
+- `cancel_order(..., algo=True)` ya no envía `symbol` a `DELETE /fapi/v1/algoOrder`; cancela por `clientAlgoId`.
+- Las rutas de órdenes normales conservan `symbol`, porque el contrato de `GET/DELETE /fapi/v1/order` sí lo requiere.
+- Las pruebas R8 verifican que las solicitudes GET/DELETE Algo no incluyen `symbol`.
+- Los fixtures siguen siendo sintéticos: su estructura se basa en el esquema documentado, pero no son capturas de Binance ni evidencia Testnet.
+
+### Dictamen R8 actualizado
+
+**CERRADA EN REVISIÓN DOCUMENTAL Y CONTRATO ESTÁTICO; NO VALIDADA OPERACIONALMENTE.**
+
+La separación `clientAlgoId` / `algoId` / `actualOrderId`, la consulta de la orden normal por `actualOrderId` y la atribución de fills por `orderId` son coherentes con el contrato REST documentado. Se corrigió el parámetro extra `symbol` en consulta y cancelación Algo.
+
+No se afirma que la integración real funcione: no hay capturas Testnet, no se verificaron respuestas en vivo ni se ejecutó la batería. `ALGO_RECONCILIATION_VALIDATED` permanece **False** y `run_bot --testnet` operativo sigue bloqueado. LIVE, backtest real y OOS continúan sin ejecutar.
