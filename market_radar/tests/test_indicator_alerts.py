@@ -18,6 +18,7 @@ class IndicatorAlertTests(unittest.TestCase):
         alert = service.publish(signal(), 100.0)
         self.assertEqual(alert.target, 104.0)
         self.assertEqual(alert.rr, 2.0)
+        self.assertEqual(store.get_signal(alert.signal_id)["status"].value, "ALERTED")
         self.assertEqual(len(sent), 1)
         events = store.events(alert.signal_id)
         self.assertTrue(any(e["type"] == "INDICATOR_ALERT_PUBLISHED" and
