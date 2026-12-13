@@ -176,11 +176,14 @@ class OrderManager:
                 self.store.append("PROTECTIVE_PLACED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, price=str(price))
                 return True
             except OrderOutcomeUnknown:
-                if self._resolve(sym, cid, True) is not None:
+                o = self._resolve(sym, cid, True)
+                if o is not None and o.status == "NEW":
                     return True
             except BinanceAPIError as e:
-                if e.code == -4116 and self._resolve(sym, cid, True) is not None:   # ya existe: idempotente
-                    return True
+                if e.code == -4116:                                                  # ya abierta con ese id: idempotente
+                    o = self._resolve(sym, cid, True)
+                    if o is not None and o.status == "NEW":
+                        return True
                 self.store.append("PROTECTIVE_FAILED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, reason=str(e))
             except ConnectorError as e:
                 self.store.append("PROTECTIVE_FAILED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, reason=str(e))

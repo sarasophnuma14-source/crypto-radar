@@ -17,7 +17,7 @@ class SimExchange(ExchangeAdapter):
     environment = Environment.PAPER
     base_url = "sim://paper"
 
-    def __init__(self, equity: float = 10_000.0, fee_bps: float = 5.0):
+    def __init__(self, equity: float = 10_000.0, fee_bps: float = 5.0, start_ms: int = 0):
         assert_order_allowed(self.environment)
         self.cash = Decimal(str(equity))
         self.fee = Decimal(str(fee_bps)) / Decimal(10_000)
@@ -25,7 +25,7 @@ class SimExchange(ExchangeAdapter):
         self.pos: Dict[str, PositionInfo] = {}
         self.orders: Dict[str, OrderInfo] = {}
         self.fills: List[Fill] = []
-        self.t = 0
+        self.t = start_ms
         self.fail_next: List[Exception] = []          # se lanza en la próxima ESCRITURA (antes de ejecutar)
         self.ghost_next_write = False                 # ejecuta la escritura pero informa de timeout
         self.fail_conditional = False
@@ -93,7 +93,7 @@ class SimExchange(ExchangeAdapter):
         self._write_guard("conditional")
         if self.fail_conditional:
             raise BinanceAPIError(400, -2021, "Order would immediately trigger")
-        if client_id in self.orders:
+        if client_id in self.orders and self.orders[client_id].status == "NEW":     # único solo entre órdenes ABIERTAS
             raise BinanceAPIError(400, -4116, "ClientOrderId is duplicated")
         o = OrderInfo(symbol, client_id, str(len(self.orders) + 1), "NEW", side, order_type, qty, Decimal(0), Decimal(0), True,
                       trigger_price)

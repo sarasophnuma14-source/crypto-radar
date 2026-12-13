@@ -24,6 +24,8 @@ class Reconciler:
         saved = self.store.get("risk")
         if saved:
             self.om.risk.restore(saved)
+        # la exposición abierta se reconstruye SIEMPRE desde la verdad del exchange
+        self.om.risk.s.open_symbols = {s: float(abs(p.qty) * p.entry_price) for s, p in positions.items()}
 
         # 1) entradas interrumpidas: ENTRY_SENT / CLAIMED
         for rec in self.store.signals_with_status(SignalStatus.ENTRY_SENT, SignalStatus.CLAIMED):
@@ -42,15 +44,17 @@ class Reconciler:
                 self.store.append("RECONCILE_ENTRY_ABANDONED", symbol=sym, signal_id=sid)
                 rep["failed"].append(sid)
 
-        # 2) posiciones OPEN según el almacén
+        # 2) posiciones OPEN según el almacén (las recién protegidas en el paso 1 ya están completas)
+        handled = set(rep["protected"])
+        live_cids = {o.client_id for o in self.ex.get_open_orders()}
         for rec in self.store.signals_with_status(SignalStatus.OPEN):
             sid, sym, plan = rec["signal_id"], rec["symbol"], rec["plan"]
+            if sid in handled:
+                continue
             if sym not in positions:
                 self.om.finalize(rec)
                 rep["closed"].append(sid)
                 continue
-            self.om.risk.record_open(sym, float(plan["notional"]))
-            inst = self.om._inst(sym)
             qty = abs(positions[sym].qty)
             long = rec["direction"] == "LONG"
             side = "SELL" if long else "BUY"
@@ -73,7 +77,6 @@ class Reconciler:
         for sym in positions:
             if sym not in known:
                 self.orphans.add(sym)
-                self.om.risk.record_open(sym, float(abs(positions[sym].qty) * positions[sym].entry_price))
                 self.store.append("RECONCILE_ORPHAN_POSITION", symbol=sym, qty=str(positions[sym].qty))
                 rep["orphans"].append(sym)
 
