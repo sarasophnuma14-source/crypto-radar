@@ -142,7 +142,7 @@ def build_plan(symbol: str, direction: str, entry_ref: float, stop: float, equit
 @dataclass
 class RiskState:
     open_symbols: Dict[str, float] = field(default_factory=dict)    # símbolo -> nocional
-    day_start_ms: int = 0
+    day_start_ms: int = -1          # centinela: el primer chequeo siempre inicializa el día (incluso con reloj en 1970)
     day_start_equity: float = 0.0
     realized_today: float = 0.0
     consecutive_losses: int = 0
