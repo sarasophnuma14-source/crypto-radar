@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  BINANCE_LIVE_ENABLED: ""          # LIVE siempre ausente en CI
-
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -54,7 +51,7 @@ jobs:
         run: |
           out=$(python -m market_radar.runtime.run_bot --check); echo "$out"
           echo "$out" | grep -q "'live_trading_blocked': True"
-          test -z "${BINANCE_LIVE_ENABLED}"
+          test -z "${BINANCE_LIVE_ENABLED+x}"   # la variable debe estar ausente (no vacía)
       - name: Pruebas de seguridad y bypass
         run: python -m unittest market_radar.tests.test_security market_radar.tests.test_security_bypass
       - name: Escaneo de secretos (diff completo contra main y árbol de trabajo)
