@@ -34,3 +34,21 @@ Monolito modular en Python, aislado en `market_radar/`. Sin microservicios.
 
 ## Pendiente (no implementado)
 Orquestador snapshot-REST + stream de libro (la pieza `LocalOrderBook` ya implementa las reglas), recuperación REST de huecos de `aggTrade`, persistencia, integración del scanner con el stream WS en vivo (E1 solo consume `FeedStatus`), estrategias, Risk Guardian, paper execution, backtesting, dashboard, COIN-M (pospuesto), TradFi Perps (stub).
+
+## EMA20 Retest (fases B–I)
+Ver `ema20-retest-spec.md` (estrategia) y `ema20-retest-security.md` (bloqueo de producción).
+
+| Capa | Módulo |
+|---|---|
+| Market data | `connectors/binance`, `runtime/feed.py` (solo velas cerradas, resync REST), `runtime/universe.py` |
+| Strategy engine | `strategies/ema20_retest.py` (máquina de estados causal) |
+| Risk manager | `risk/manager.py` (`build_plan`, `RiskManager`) |
+| Order manager | `execution/order_manager.py` (idempotencia por `clientOrderId`, SL/TP, cierre de emergencia) |
+| Exchange adapter | `execution/adapter.py` (Testnet), `paper/sim_exchange.py` (PAPER) |
+| Position reconciler | `execution/reconciler.py` |
+| Audit logger | `persistence/store.py` (SQLite, eventos append-only) |
+| Backtester | `backtesting/ema20_backtest.py`, CLI `backtesting/run_ema20.py` |
+| Orquestación | `runtime/bot.py`, CLI `runtime/run_bot.py` (solo Testnet) |
+
+Nota: la lista «Pendiente» anterior refleja la fase de solo lectura. Los conectores siguen siendo solo-lectura; las órdenes viven
+únicamente en `execution/` detrás de la barrera.

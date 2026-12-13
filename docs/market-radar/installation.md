@@ -43,3 +43,15 @@ eligible = [i for i in info.instruments if i.eligible]
 ```
 Nota: Binance puede responder HTTP 451 según jurisdicción/IP; el cliente lo reporta como `GeoRestrictedError` y no lo rodea.
 El entorno de desarrollo de esta fase no tenía acceso a `fapi.binance.com`, así que **no se ha probado contra Binance real**.
+
+## EMA20 Retest
+```bash
+python -m unittest discover -s market_radar/tests -t .          # pruebas de market_radar (sin red)
+python tests/test_suite.py                                        # pruebas existentes de Crypto Radar
+python -m market_radar.backtesting.run_ema20 --synthetic 6 --bars 20000   # datos SINTÉTICOS (no demuestra ventaja)
+python -m market_radar.backtesting.run_ema20 --csv BTCUSDT=btc.csv        # con velas históricas reales
+python -m market_radar.runtime.run_bot --check                    # estado de la barrera (sin red)
+export BINANCE_TESTNET_API_KEY=...; export BINANCE_TESTNET_API_SECRET=...   # solo Testnet, sin permiso de retiro
+python -m market_radar.runtime.run_bot --testnet
+```
+No definir `BINANCE_LIVE_ENABLED` (o dejarla en `false`). Requiere `websockets` (`market_radar/requirements.txt`) para el modo en vivo.
