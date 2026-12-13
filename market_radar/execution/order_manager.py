@@ -44,6 +44,7 @@ class OrderManager:
                  clock_ms: Callable[[], int] = lambda: int(time.time() * 1000), poll_attempts: int = 3,
                  sleep: Callable[[float], None] = time.sleep):
         self.ex, self.store, self.risk, self._inst = adapter, store, risk, instruments
+        self.reconcile_block: Optional[str] = None      # lo fija el Reconciler si no pudo verificar el estado real del exchange
         self._entries_ok, self._clock, self._poll, self._sleep = entries_allowed, clock_ms, poll_attempts, sleep
 
     # ---------------------------------------------------------------- entrada
@@ -58,6 +59,8 @@ class OrderManager:
                           stop_price=sig.stop_price, entry_reason=sig.reason)
         if not self._entries_ok():
             return self._reject(sig, Rejection("SYSTEM_NOT_READY", "datos/stream no saludables"), "BLOCKED")
+        if self.reconcile_block:
+            return self._reject(sig, Rejection("STATE_NOT_VERIFIED", self.reconcile_block), "BLOCKED")
         if sym in self.unresolved_symbols():
             return self._reject(sig, Rejection("SYMBOL_BLOCKED_UNRESOLVED_ENTRY", sym))
         try:
@@ -146,6 +149,24 @@ class OrderManager:
         self.store.raise_alert(sid, f"{sym}: resultado de la entrada sin resolver ({why}); símbolo bloqueado", self._clock())
         return ExecResult("PENDING", why)
 
+    def interrupted_entries_to_unresolved(self) -> List[str]:
+        """Tras un reinicio, una entrada ENTRY_SENT pudo ejecutarse aunque no haya respuesta: pasa a ENTRY_UNRESOLVED
+        (reserva + alerta) y se resuelve con evidencia; nunca se da por no ejecutada. CLAIMED = jamás se envió: se descarta."""
+        abandoned = []
+        for rec in self.store.signals_with_status(SignalStatus.CLAIMED):
+            self.store.set_status(rec["signal_id"], SignalStatus.FAILED, result={"reason": "INTERRUPTED_BEFORE_SEND"})
+            self.store.append("RECONCILE_ENTRY_ABANDONED", symbol=rec["symbol"], signal_id=rec["signal_id"],
+                              reason="reclamada pero nunca enviada (ENTRY_SENT se persiste antes de enviar)")
+            abandoned.append(rec["signal_id"])
+        for rec in self.store.signals_with_status(SignalStatus.ENTRY_SENT):
+            sid, sym, plan = rec["signal_id"], rec["symbol"], rec["plan"]
+            self.store.set_status(sid, SignalStatus.ENTRY_UNRESOLVED, plan=plan, result={"reason": "RESTART_DURING_ENTRY"})
+            self.risk.record_open(sym, float(plan["notional"]))
+            self.store.append("ENTRY_OUTCOME_UNRESOLVED", symbol=sym, direction=rec["direction"], signal_id=sid,
+                              order_id=client_id(sid, "E"), reason="RESTART_DURING_ENTRY")
+            self.store.raise_alert(sid, f"{sym}: reinicio durante el envío de la entrada; resultado sin resolver", self._clock())
+        return abandoned
+
     def resolve_unresolved(self) -> Dict[str, str]:
         return {r["signal_id"]: self._resolve_entry(r) for r in self.store.signals_with_status(SignalStatus.ENTRY_UNRESOLVED)}
 
@@ -208,6 +229,19 @@ class OrderManager:
         if rec is None or rec["status"] is not SignalStatus.ENTRY_UNRESOLVED:
             raise ValueError("la señal no está en ENTRY_UNRESOLVED")
         self._settle(signal_id, rec["symbol"], SignalStatus.FAILED, f"MANUAL_RESOLUTION: {note}")
+
+    def _position_gone(self, sym: str, d: str) -> Optional[bool]:
+        """True solo si el exchange confirma que ya no hay posición en esa dirección; None si no se pudo consultar."""
+        seen = None
+        for _ in range(self._poll):
+            try:
+                seen = any(p.symbol == sym and p.qty != 0 and (p.qty > 0) == (d == "LONG") for p in self.ex.get_positions())
+            except ConnectorError:
+                seen = None
+            if seen is False:
+                return True
+            self._sleep(0.2)
+        return None if seen is None else False
 
     def _position_qty(self, sym: str, d: str) -> Optional[Decimal]:
         for _ in range(self._poll):
@@ -311,11 +345,16 @@ class OrderManager:
         for attempt in range(2):
             try:
                 self.ex.place_conditional(sym, side, typ, price, qty, cid)
-                self.store.append("PROTECTIVE_PLACED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, price=str(price))
-                return True
+                o = self._resolve(sym, cid, True)                # la respuesta de envío no basta: se consulta el estado real
+                if o is not None and o.status == "NEW":
+                    self.store.append("PROTECTIVE_PLACED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, price=str(price))
+                    return True
+                self.store.append("PROTECTIVE_UNVERIFIED", symbol=sym, signal_id=sid, order_id=cid, kind=typ,
+                                  reason=f"estado consultado: {o.status if o else 'no visible'}")
             except OrderOutcomeUnknown:
                 o = self._resolve(sym, cid, True)
                 if o is not None and o.status == "NEW":
+                    self.store.append("PROTECTIVE_PLACED", symbol=sym, signal_id=sid, order_id=cid, kind=typ, price=str(price))
                     return True
             except BinanceAPIError as e:
                 if e.code == -4116:                                                  # ya abierta con ese id: idempotente
@@ -329,11 +368,17 @@ class OrderManager:
 
     def _emergency_close(self, sid: str, sym: str, d: str, qty: Decimal, why: str, pd: Dict) -> ExecResult:
         cid = client_id(sid, "X")
+        failure = None
         try:
             self.ex.place_market(sym, _side(d, False), qty, cid, reduce_only=True)
-            self.store.append("EMERGENCY_CLOSE", symbol=sym, signal_id=sid, order_id=cid, reason=why)
         except (ConnectorError, OrderOutcomeUnknown) as e:
-            self.store.append("EMERGENCY_CLOSE_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason=f"{why}: {e}")
+            failure = f"{type(e).__name__}: {e}"
+        if failure is None and self._position_gone(sym, d) is not True:
+            failure = "cierre no confirmado: la posición sigue abierta o no se pudo consultar"
+        if failure is None:
+            self.store.append("EMERGENCY_CLOSE", symbol=sym, signal_id=sid, order_id=cid, reason=why)
+        else:
+            self.store.append("EMERGENCY_CLOSE_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason=f"{why}: {failure}")
             self.risk.s.manual_halt = True            # posición posiblemente desprotegida: detener nuevas entradas
             self.store.put("risk", self.risk.snapshot())        # el halt debe sobrevivir a un reinicio
             self.store.raise_alert(f"halt:{sym}", f"{sym}: cierre de emergencia fallido ({why}); entradas detenidas", self._clock())

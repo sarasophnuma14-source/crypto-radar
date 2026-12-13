@@ -112,7 +112,7 @@ def funding_coverage(trades, funding, symbols) -> Dict:
             k += FUNDING_PERIOD_MS
     has_data = sorted(s for s in symbols if funding.get(s))
     if required == 0:
-        basis = "OBSERVED_HISTORICAL" if has_data else "NOT_INCLUDED"
+        basis = "NOT_APPLICABLE"      # ninguna operación cruza una liquidación: existir datos no equivale a haberlos aplicado
     elif covered == required:
         basis = "OBSERVED_HISTORICAL"
     else:
@@ -148,11 +148,15 @@ def cost_report(cfg, raw, trades, metrics_all, funding, insts) -> Dict:
                     "applied_total": metrics_all["funding"]},
     }
     assumed = [k for k, v in comps.items() if v["basis"] in ("ASSUMED", "MIXED", "NOT_INCLUDED")]
+    not_applicable = [k for k, v in comps.items() if v["basis"] == "NOT_APPLICABLE"]
     comps["funding"]["approximation"] = "valor aproximado: nocional con la apertura de la vela"
-    comps["summary"] = {"assumed_or_missing_components": assumed,
-                        "measured_or_observed_components": [k for k, v in comps.items() if k != "summary" and k not in assumed],
+    comps["summary"] = {"assumed_or_missing_components": assumed, "not_applicable_components": not_applicable,
+                        "measured_or_observed_components": [k for k, v in comps.items()
+                                                            if k != "summary" and k not in assumed and k not in not_applicable],
                         "statement": ("Componentes SUPUESTOS o ausentes: " + ", ".join(assumed)) if assumed else
-                        "Todos los componentes proceden de medición/observación declarada"}
+                        "Todos los componentes aplicables proceden de medición/observación declarada"}
+    if not_applicable:
+        comps["summary"]["statement"] += "; no aplicables (ninguna operación los cruza): " + ", ".join(not_applicable)
     return comps
 
 

@@ -1,0 +1,89 @@
+name: market-radar-ci
+
+# Limitado a la rama autorizada del módulo. No despliega, no usa secretos y no toca workflows de producción.
+on:
+  push:
+    branches: [feature/market-radar-futures]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BINANCE_LIVE_ENABLED: ""          # LIVE siempre ausente en CI
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r market_radar/requirements.txt
+      - name: Market Radar (suite completa)
+        run: python -m unittest discover -s market_radar/tests -t . 2>&1 | tee market_radar_tests.log; test ${PIPESTATUS[0]} -eq 0
+        shell: bash
+      - name: Crypto Radar (suite existente, sin modificar)
+        run: python tests/test_suite.py 2>&1 | tee crypto_radar_tests.log; test ${PIPESTATUS[0]} -eq 0
+        shell: bash
+      - name: Resumen de pruebas
+        if: always()
+        shell: bash
+        run: |
+          for f in market_radar_tests.log crypto_radar_tests.log; do echo "## $f" >> "$GITHUB_STEP_SUMMARY"; grep -E "^(Ran|OK|FAILED)" "$f" >> "$GITHUB_STEP_SUMMARY" || true; done
+      - name: Logs completos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: "*.log"
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r market_radar/requirements.txt
+      - name: run_bot --check (LIVE debe estar bloqueado)
+        shell: bash
+        run: |
+          out=$(python -m market_radar.runtime.run_bot --check); echo "$out"
+          echo "$out" | grep -q "'live_trading_blocked': True"
+          test -z "${BINANCE_LIVE_ENABLED}"
+      - name: Pruebas de seguridad y bypass
+        run: python -m unittest market_radar.tests.test_security market_radar.tests.test_security_bypass
+      - name: Escaneo de secretos (diff completo contra main y árbol de trabajo)
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          python .github/scripts/secret_scan.py --diff "$(git merge-base origin/main HEAD)"
+          python .github/scripts/secret_scan.py market_radar docs .github
+
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compilación y análisis estático (pyflakes)
+        run: |
+          pip install pyflakes
+          python -m compileall -q market_radar .github/scripts
+          # fallan los errores reales (nombres indefinidos, sintaxis); los avisos de estilo (imports sin usar) se informan
+          python -m pyflakes market_radar .github/scripts | tee pyflakes.log || true
+          ! grep -vE "imported but unused|assigned to but never used|f-string is missing placeholders|unable to detect undefined names" pyflakes.log
+      - name: Integridad del repositorio
+        shell: bash
+        run: |
+          # el candado OOS y los datos reales nunca se versionan; el módulo no puede habilitar LIVE por defecto
+          test -z "$(git ls-files | grep -E '(^|/)oos_lock\.json$|\.sqlite3$|\.env$')"
+          ! grep -rnE "BINANCE_LIVE_ENABLED\s*=\s*['\"]?true" market_radar docs .github
+          git fetch origin main:refs/remotes/origin/main
+          git diff --quiet origin/main...HEAD -- .github/workflows/ ':!.github/workflows/market-radar-ci.yml' || { echo "workflows ajenos modificados"; exit 1; }

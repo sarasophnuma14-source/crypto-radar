@@ -110,3 +110,33 @@ Testnet y el backtest real siguen **NO EJECUTADOS**; OOS no ejecutado ni revelad
 | P1-8 Cobertura de funding | `funding_coverage`: exige cada liquidación (00/08/16 UTC, ±5 min) que cruza cada operación. `OBSERVED_HISTORICAL` solo con cobertura completa; `MIXED` parcial; `NOT_INCLUDED` sin datos aplicables. Informa símbolos y liquidaciones sin cobertura y símbolos sin operaciones. Se mantiene la aproximación del mark price con la apertura de vela. | `FundingCoverageTests` |
 
 Nota: `test_position_without_order_or_fills_is_adopted_and_protected` codificaba el comportamiento inseguro y se sustituyó por las pruebas negativas anteriores (cambio de requisito, no ocultación de un fallo).
+
+---
+
+## Cuarta ronda: auditoría final de reconciliación (base `958060b`)
+
+Testnet, backtest real y OOS **NO EJECUTADOS**. LIVE bloqueado. El bot no se declara rentable ni apto para producción.
+
+### P1-9 Funding sin liquidaciones aplicables
+`funding_coverage` clasifica: `OBSERVED_HISTORICAL` (todas las liquidaciones aplicables cubiertas), `MIXED` (parcial), `NOT_INCLUDED` (aplicables sin datos), **`NOT_APPLICABLE`** (ninguna operación cruza una liquidación; existir registros no cuenta como aplicado). El resumen de costes tiene `not_applicable_components`, que no se cuenta ni como observado ni como supuesto. No cambia PnL ni métricas. Se mantiene la aproximación del mark price con la apertura de la vela y la lista de liquidaciones sin cobertura. Pruebas: `FundingCoverageTests`, `CostTransparencyTests`. Dos pruebas previas (`test_slippage_measured_does_not_label_commission_measured`, `..._report_keeps_approximation_note`) esperaban la etiqueta antigua en el caso sin liquidaciones; se actualizaron por el cambio de requisito.
+
+### Hallazgos de la auditoría de reconciliación
+| # | Sev. | Hallazgo (reproducido con prueba que falla sin la corrección) | Corrección | Estado |
+|---|---|---|---|---|
+| R1 | P0 | Un SL se daba por colocado solo con la respuesta de envío | `_place_cond` consulta el estado real (`NEW`); si no es visible → `PROTECTIVE_UNVERIFIED`, reintento y, si falla, cierre de emergencia | Corregido y verificado (simulador) |
+| R2 | P0 | El cierre de emergencia se daba por hecho al enviar; no se comprobaba la posición | `_position_gone` confirma que no queda posición; si no (o no se puede consultar) → `EMERGENCY_CLOSE_FAILED`, `manual_halt` persistido y alerta `halt:{símbolo}` | Corregido y verificado (simulador) |
+| R3 | P0 | Tras reinicio, `ENTRY_SENT` sin orden visible se marcaba `FAILED` (suponía no ejecutada) y una ejecutada con restos vivos no cancelaba el resto | `ENTRY_SENT` → `ENTRY_UNRESOLVED` (reserva + alerta) y resolución por evidencia de `clientOrderId`; cancela el remanente; solo `CLAIMED` (nunca enviada) se descarta | Corregido y verificado (simulador) |
+| R4 | P0 | El reconciliador protegía una posición aunque su dirección contradijera la señal | `RECONCILE_POSITION_CONTRADICTION`: huérfana, alerta, sin SL/TP | Corregido y verificado |
+| R5 | P1 | Cantidad mayor a la abierta por el bot se protegía entera | Se protege solo la cantidad propia y se alerta `excess:{símbolo}` | Corregido y verificado |
+| R6 | P1 | Un fallo al leer posiciones/órdenes rompía la reconciliación sin bloquear | `RECONCILE_INCOMPLETE`: entradas bloqueadas (`STATE_NOT_VERIFIED`) y alerta hasta verificar | Corregido y verificado |
+| R7 | P1 | SL/TP ya disparados con la posición aún abierta podían duplicarse | Se consulta el estado Algo antes de recolocar; `TRIGGERING/TRIGGERED/FINISHED` → no se duplica, alerta `triggered:{sid}` | Corregido (simulador); pendiente de validación externa |
+| R8 | P1 | Relación `clientAlgoId`/`algoId`/`actualOrderId` no demostrada | Ver limitación; `ALGO_RECONCILIATION_VALIDATED=False` bloquea `run_bot --testnet` (exit 6) | **PENDIENTE DE VALIDACIÓN EXTERNA** |
+
+### Limitación Algo (no demostrada)
+Un `clientAlgoId` activo se consulta por `GET /fapi/v1/algoOrder` y `openAlgoOrders`; al dispararse Binance crea una orden normal (`actualOrderId`) cuyo `clientOrderId` **no está demostrado** que coincida con el `clientAlgoId`. Por eso el reconciliador no atribuye fills por id de las órdenes disparadas: `finalize` usa los fills del símbolo desde la apertura (válido en modo one-way con una posición por símbolo) y el motivo de salida depende de `algoStatus`; si no puede leerse queda `UNKNOWN_EXIT`. Los nombres de estados `algoStatus` provienen de la documentación y no se han probado contra Testnet. El simulador es optimista (los disparos conservan el id). Mientras no se valide con la batería de Testnet, el modo operativo Testnet permanece bloqueado.
+
+### Protecciones anteriores
+Siguen vigentes y probadas: P0-1 (`test_execution_audit`), P0-2, P0-3 (`OosDataLockTests`), P1-4, P1-5, P0-6, P0-7, P1-8. Ninguna se relajó.
+
+### CI
+`.github/workflows/market-radar-ci.yml` (solo `feature/market-radar-futures` y `workflow_dispatch`, permisos de solo lectura, sin secretos): jobs `tests`, `security` (run_bot --check, bypass, escaneo de secretos `.github/scripts/secret_scan.py`) e `integrity` (compilación, pyflakes, ausencia de lock/db/.env versionados, LIVE nunca `true`).

@@ -222,7 +222,7 @@ class CostTransparencyTests(unittest.TestCase):
         self.assertEqual(c["slippage_entry"]["basis"], "MEASURED")
         self.assertEqual(c["slippage_exit"]["basis"], "MEASURED")
         self.assertEqual(c["commission"]["basis"], "ASSUMED")
-        self.assertEqual(c["funding"]["basis"], "NOT_INCLUDED")
+        self.assertEqual(c["funding"]["basis"], "NOT_APPLICABLE")       # la operación no cruza ninguna liquidación
         self.assertIn("commission", c["summary"]["assumed_or_missing_components"])
         self.assertIn("slippage_entry", c["summary"]["measured_or_observed_components"])
 
@@ -289,7 +289,21 @@ class FundingCoverageTests(unittest.TestCase):
         bt, _ = one_trade(cfg=cfg)
         rep = R.cost_report(cfg, raw, bt.trades, metrics(bt.trades, cfg.initial_equity), {"BTCUSDT": [(1, 1e-4)]}, INST)
         self.assertIn("apertura de la vela", rep["funding"]["mark_price_approximation"])
-        self.assertIn("funding", rep["summary"]["assumed_or_missing_components"] + rep["summary"]["measured_or_observed_components"])
+        self.assertEqual(rep["funding"]["basis"], "NOT_APPLICABLE")     # hay registros históricos pero no se aplicó ninguno
+        self.assertEqual(rep["summary"]["not_applicable_components"], ["funding"])
+        self.assertNotIn("funding", rep["summary"]["measured_or_observed_components"])
+        self.assertNotIn("funding", rep["summary"]["assumed_or_missing_components"])
+        self.assertEqual(rep["funding"]["applied_total"], 0.0)          # el PnL no se toca
+
+    def test_not_applicable_without_data_and_with_data_and_multi_symbol(self):
+        t = [self.tr("AAAUSDT", self.P + self.H, self.P + 2 * self.H)]
+        self.assertEqual(self.cov(t, {})["basis"], "NOT_APPLICABLE")
+        self.assertEqual(self.cov(t, {"AAAUSDT": [(self.P, 1e-4)], "BBBUSDT": [(self.P, 1e-4)]})["basis"], "NOT_APPLICABLE")
+        self.assertEqual(self.cov([], {"AAAUSDT": [(self.P, 1e-4)]})["basis"], "NOT_APPLICABLE")   # sin operaciones
+        multi = [self.tr("AAAUSDT", self.P - self.H, self.P + self.H)]                          # BBB sin operaciones ni datos
+        c = self.cov(multi, {"AAAUSDT": [(self.P, 1e-4)]})
+        self.assertEqual((c["basis"], c["symbols_without_trades"]), ("OBSERVED_HISTORICAL", ["BBBUSDT"]))
+        self.assertEqual(self.cov(multi, {})["basis"], "NOT_INCLUDED")                          # aplicable pero sin datos
 
     def test_report_not_fully_observed_when_other_symbol_has_no_data(self):
         raw = {}

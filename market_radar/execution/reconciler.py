@@ -15,16 +15,48 @@ class Reconciler:
         self.ex, self.store, self.om = adapter, store, om
         self.orphans: set = set()
 
+    def _algo_state(self, sym: str, cid: str) -> str:
+        """LIVE (activa), DONE (disparada/terminada), ABSENT (no existe/cancelada) o ERROR (no consultable).
+        Los estados algoStatus provienen de la documentación; no están verificados contra Testnet (ver docs)."""
+        try:
+            o = self.ex.get_order(sym, cid, True)
+        except (ConnectorError, OrderOutcomeUnknown):
+            return "ERROR"
+        if o is None or o.status in ("CANCELED", "EXPIRED", "REJECTED"):
+            return "ABSENT"
+        return "LIVE" if o.status == "NEW" else "DONE"
+
+    def _incomplete(self, rep, why: str) -> Dict[str, List[str]]:
+        """No se pudo leer el estado real: no se asume nada, se bloquean las entradas y queda una alerta persistente."""
+        self.om.reconcile_block = why
+        self.store.raise_alert("reconcile", f"reconciliación incompleta: {why}; entradas bloqueadas", self.om._clock())
+        self.store.append("RECONCILE_INCOMPLETE", reason=why)
+        rep["incomplete"].append(why)
+        self.store.put("risk", self.om.risk.snapshot())
+        return rep
+
     def reconcile(self) -> Dict[str, List[str]]:
-        rep: Dict[str, List[str]] = {"protected": [], "closed": [], "failed": [], "orphans": [], "cancelled_orders": [], "unresolved": []}
+        rep: Dict[str, List[str]] = {"protected": [], "closed": [], "failed": [], "orphans": [], "cancelled_orders": [],
+                                     "unresolved": [], "incomplete": [], "triggered_pending": []}
         # restaurar el estado de riesgo persistido (antes de cualquier decisión)
         saved = self.store.get("risk")
         if saved:
             self.om.risk.restore(saved)
-        # entradas con resultado ambiguo: resolver contra el exchange ANTES de leer el estado
+        rep["failed"].extend(self.om.interrupted_entries_to_unresolved())
+        # entradas con resultado ambiguo (incluidas las interrumpidas por el reinicio): resolver contra el exchange
         resolved = self.om.resolve_unresolved()
-        positions = {p.symbol: p for p in self.ex.get_positions()}
-        open_orders = self.ex.get_open_orders()
+        for sid, r in resolved.items():
+            if r == "OPEN":
+                rep["protected"].append(sid)
+            elif r != "UNRESOLVED":
+                rep["failed"].append(sid)
+        try:
+            positions = {p.symbol: p for p in self.ex.get_positions()}
+            open_orders = self.ex.get_open_orders()
+        except (ConnectorError, OrderOutcomeUnknown) as e:
+            return self._incomplete(rep, f"lectura de posiciones/órdenes fallida: {type(e).__name__}")
+        self.om.reconcile_block = None
+        self.store.clear_alert("reconcile")
         live_cids = {o.client_id for o in open_orders}
         # la exposición abierta se reconstruye SIEMPRE desde la verdad del exchange
         self.om.risk.s.open_symbols = {s: float(abs(p.qty) * p.entry_price) for s, p in positions.items()}
@@ -32,26 +64,8 @@ class Reconciler:
             self.om.risk.s.open_symbols.setdefault(r["symbol"], float(r["plan"]["notional"]))
             rep["unresolved"].append(r["signal_id"])
 
-        # 1) entradas interrumpidas: ENTRY_SENT / CLAIMED
-        for rec in self.store.signals_with_status(SignalStatus.ENTRY_SENT, SignalStatus.CLAIMED):
-            sid, sym, plan = rec["signal_id"], rec["symbol"], rec["plan"]
-            o = None
-            if rec["status"] is SignalStatus.ENTRY_SENT:
-                o = self.ex.get_order(sym, client_id(sid, "E"))
-            if o is not None and o.executed_qty > 0 and sym in positions:
-                fill = o.avg_price if o.avg_price > 0 else Decimal(plan["entry_ref"])
-                plan.update(fill_price=str(fill), filled_qty=str(o.executed_qty))
-                inst = self.om._inst(sym)
-                res = self.om._protect(sid, sym, rec["direction"], abs(positions[sym].qty), fill, Decimal(plan["stop"]), inst, plan)
-                (rep["protected"] if res.status == "OPEN" else rep["failed"]).append(sid)
-            else:
-                self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "INTERRUPTED_BEFORE_FILL"})
-                self.store.append("RECONCILE_ENTRY_ABANDONED", symbol=sym, signal_id=sid)
-                rep["failed"].append(sid)
-
-        # 2) posiciones OPEN según el almacén (las recién protegidas en el paso 1 ya están completas)
+        # 2) posiciones OPEN según el almacén (las recién protegidas ya están completas)
         handled = set(rep["protected"])
-        live_cids = {o.client_id for o in self.ex.get_open_orders()}
         for rec in self.store.signals_with_status(SignalStatus.OPEN):
             sid, sym, plan = rec["signal_id"], rec["symbol"], rec["plan"]
             if sid in handled:
@@ -60,19 +74,41 @@ class Reconciler:
                 self.om.finalize(rec)
                 rep["closed"].append(sid)
                 continue
-            qty = abs(positions[sym].qty)
-            long = rec["direction"] == "LONG"
+            pos, long = positions[sym], rec["direction"] == "LONG"
+            if (pos.qty > 0) != long:                  # contradicción: la posición real no es la que el registro describe
+                self.orphans.add(sym)
+                self.store.append("RECONCILE_POSITION_CONTRADICTION", symbol=sym, signal_id=sid, recorded=rec["direction"],
+                                  exchange_qty=str(pos.qty))
+                self.store.raise_alert(f"orphan:{sym}", f"{sym}: la posición del exchange contradice la señal {sid}; sin SL/TP", self.om._clock())
+                rep["orphans"].append(sym)
+                continue
+            qty = min(abs(pos.qty), Decimal(plan["qty"]))      # solo se protege lo que el bot demostró abrir
+            if abs(pos.qty) > Decimal(plan["qty"]):
+                self.store.append("RECONCILE_EXCESS_POSITION", symbol=sym, signal_id=sid, exchange_qty=str(pos.qty), owned_qty=str(qty))
+                self.store.raise_alert(f"excess:{sym}", f"{sym}: cantidad en exchange mayor que la abierta por el bot", self.om._clock())
             side = "SELL" if long else "BUY"
-            fixed = False
-            if client_id(sid, "S") not in live_cids:
-                fixed = True
-                if not self.om._place_cond(sym, side, "STOP_MARKET", Decimal(plan["stop"]), qty, client_id(sid, "S"), sid):
-                    self.om._emergency_close(sid, sym, rec["direction"], qty, "RECONCILE_STOP_MISSING", plan)
-                    rep["failed"].append(sid)
+            fixed, dead = False, False
+            for role, typ, key in (("S", "STOP_MARKET", "stop"), ("T", "TAKE_PROFIT_MARKET", "tp")):
+                cid = client_id(sid, role)
+                if cid in live_cids or (role == "T" and plan.get("tp_missing_accepted")):
                     continue
-            if client_id(sid, "T") not in live_cids and not plan.get("tp_missing_accepted"):
-                fixed = True
-                self.om._place_cond(sym, side, "TAKE_PROFIT_MARKET", Decimal(plan["tp"]), qty, client_id(sid, "T"), sid)
+                st = self._algo_state(sym, cid)
+                if st == "LIVE":
+                    continue
+                if st == "DONE":                          # disparada pero la posición sigue: no se duplica la protección
+                    self.store.append("RECONCILE_TRIGGERED_POSITION_OPEN", symbol=sym, signal_id=sid, order_id=cid)
+                    self.store.raise_alert(f"triggered:{sid}", f"{sym}: orden {cid} disparada y la posición sigue abierta", self.om._clock())
+                    rep["triggered_pending"].append(sid)
+                    continue
+                fixed = True                              # ABSENT o ERROR: colocar es idempotente (-4116 si ya existe)
+                if not self.om._place_cond(sym, side, typ, Decimal(plan[key]), qty, cid, sid):
+                    if role == "S":
+                        self.om._emergency_close(sid, sym, rec["direction"], abs(pos.qty), "RECONCILE_STOP_MISSING", plan)
+                        rep["failed"].append(sid)
+                        dead = True
+                        break
+            if dead:
+                continue
             if fixed:
                 self.store.append("RECONCILE_PROTECTION_RESTORED", symbol=sym, signal_id=sid)
                 rep["protected"].append(sid)

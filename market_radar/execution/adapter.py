@@ -8,6 +8,10 @@ NO VERIFICADO contra la testnet real en este entorno (sin red ni credenciales); 
 """
 from __future__ import annotations
 
+# La relación clientAlgoId / algoId / actualOrderId de las órdenes Algo disparadas NO se ha demostrado contra Testnet.
+# Mientras sea False, `run_bot --testnet` (modo operativo) permanece bloqueado; solo la batería de integración puede validarla.
+ALGO_RECONCILIATION_VALIDATED = False
+
 import hashlib
 import hmac
 import json

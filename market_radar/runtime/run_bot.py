@@ -12,7 +12,7 @@ import sys
 
 from ..config import LiveTradingForbidden, assert_live_disabled
 from ..connectors.binance.rest import BinanceUSDMPublicClient
-from ..execution.adapter import BinanceTestnetAdapter
+from ..execution.adapter import ALGO_RECONCILIATION_VALIDATED, BinanceTestnetAdapter
 from ..execution.credentials import CredentialsMissing, ENV_TESTNET_KEY, ENV_TESTNET_SECRET, load_testnet_credentials
 from ..persistence import AuditStore
 from .bot import Ema20Bot
@@ -46,6 +46,10 @@ def main(argv=None) -> int:
     except CredentialsMissing as e:
         print(f"ABORTADO: {e}", file=sys.stderr)
         return 3
+    if not ALGO_RECONCILIATION_VALIDATED:
+        print("ABORTADO: la reconciliación de órdenes Algo disparadas (clientAlgoId/algoId/actualOrderId) no está validada "
+              "contra Testnet; el modo operativo permanece bloqueado.", file=sys.stderr)
+        return 6
     bot = Ema20Bot(BinanceUSDMPublicClient(), BinanceTestnetAdapter(creds), AuditStore(a.db))
     asyncio.run(bot.run())
     return 0

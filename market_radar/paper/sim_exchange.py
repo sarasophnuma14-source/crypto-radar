@@ -34,6 +34,9 @@ class SimExchange(ExchangeAdapter):
         self.hide_order_queries = 0                   # get_order devuelve None N veces (exchange inconsistente)
         self.order_query_error: Optional[Exception] = None
         self.hide_unrealized = False
+        self.drop_conditional_ack = False             # place_conditional "acepta" pero la orden no existe en el exchange
+        self.ignore_reduce_only = False               # órdenes reduce-only aceptadas sin efecto (cierre que no se ejecuta)
+        self.positions_error: Optional[Exception] = None
         self.calls: List[str] = []
 
     # ---- control del test ----
@@ -66,6 +69,8 @@ class SimExchange(ExchangeAdapter):
         return Balance(self.cash, self.cash)
 
     def get_positions(self) -> List[PositionInfo]:
+        if self.positions_error is not None:
+            raise self.positions_error
         out = []
         for p in self.pos.values():
             if p.qty == 0:
@@ -98,6 +103,10 @@ class SimExchange(ExchangeAdapter):
         cur = self.pos.get(symbol)
         if reduce_only and (cur is None or (cur.qty > 0) == (side == "BUY")):
             raise BinanceAPIError(400, -2022, "ReduceOnly Order is rejected")
+        if reduce_only and self.ignore_reduce_only:
+            o = OrderInfo(symbol, client_id, str(len(self.orders) + 1), "NEW", side, "MARKET", qty, Decimal(0), Decimal(0))
+            self.orders[client_id] = o
+            return o
         px = self.prices[symbol] + (self.adverse_slippage if side == "BUY" else -self.adverse_slippage)
         done, status = qty, "FILLED"
         if self.partial_fraction is not None:
@@ -116,7 +125,8 @@ class SimExchange(ExchangeAdapter):
             raise BinanceAPIError(400, -4116, "ClientOrderId is duplicated")
         o = OrderInfo(symbol, client_id, str(len(self.orders) + 1), "NEW", side, order_type, qty, Decimal(0), Decimal(0), True,
                       trigger_price)
-        self.orders[client_id] = o
+        if not self.drop_conditional_ack:
+            self.orders[client_id] = o
         self._ghost()
         return o
 
