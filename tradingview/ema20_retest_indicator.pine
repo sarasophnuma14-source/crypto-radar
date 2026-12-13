@@ -87,7 +87,7 @@ if longSignal or shortSignal
     pendingDirection := longSignal ? 1 : -1
     pendingSignalBar := bar_index
 if barstate.isnew and pendingDirection != 0 and bar_index > pendingSignalBar
-    bool signalFresh = na(time_close[1]) or time - time_close[1] <= maxSignalAgeMs
+    bool signalFresh = na(time_close[1]) or timenow - time_close[1] <= maxSignalAgeMs
     float entry = open
     float risk = pendingDirection == 1 ? entry - pendingStop : pendingStop - entry
     if signalFresh and risk > syminfo.mintick
