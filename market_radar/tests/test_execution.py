@@ -439,3 +439,13 @@ class StoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FillVerificationTests(Base):
+    def test_filled_response_without_real_position_is_not_assumed_open(self):
+        real = self.ex.get_positions
+        self.ex.get_positions = lambda: []          # el exchange no muestra la posición
+        r = self.om.submit(sig(), 50_000.0)
+        self.assertEqual((r.status, r.reason), ("FAILED", "FILL_UNVERIFIED"))
+        self.assertEqual(self.store.signals_with_status(SignalStatus.ENTRY_SENT)[0]["signal_id"], "BTCUSDT:LONG:1")
+        self.ex.get_positions = real

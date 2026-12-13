@@ -113,12 +113,27 @@ class OrderManager:
             self.store.set_status(sid, SignalStatus.FAILED, result={"reason": "NOT_FILLED"})
             self.store.append("ENTRY_FAILED", symbol=sym, signal_id=sid, order_id=cid, reason="sin ejecución")
             return ExecResult("FAILED", "NOT_FILLED")
+        if not self._position_confirmed(sym, d):
+            # la respuesta de la orden no basta: sin posición real visible no se protege ni se da por abierta.
+            # El registro queda en ENTRY_SENT para que el Reconciler lo resuelva contra el exchange.
+            self.store.append("ENTRY_UNVERIFIED", symbol=sym, direction=d, signal_id=sid, order_id=cid)
+            return ExecResult("FAILED", "FILL_UNVERIFIED")
         fill = o.avg_price if o.avg_price > 0 else plan.entry_ref
         pd.update(fill_price=str(fill), filled_qty=str(o.executed_qty), entry_order=cid,
                   slippage=float((fill - plan.entry_ref) * o.executed_qty * (1 if d == "LONG" else -1)))
         self.store.append("ENTRY_FILLED", symbol=sym, direction=d, signal_id=sid, order_id=cid, price=str(fill),
                           qty=str(o.executed_qty), slippage=pd["slippage"])
         return self._protect(sig.signal_id, sym, d, o.executed_qty, fill, Decimal(pd["stop"]), inst, pd)
+
+    def _position_confirmed(self, sym: str, d: str) -> bool:
+        for _ in range(self._poll):
+            try:
+                if any(p.symbol == sym and (p.qty > 0) == (d == "LONG") and p.qty != 0 for p in self.ex.get_positions()):
+                    return True
+            except ConnectorError:
+                pass
+            self._sleep(0.2)
+        return False
 
     def _await_fill(self, sym: str, cid: str, o: OrderInfo) -> OrderInfo:
         for _ in range(self._poll):

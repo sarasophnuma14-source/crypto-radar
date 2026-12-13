@@ -123,12 +123,14 @@ class ReadOnlyGuaranteeTests(unittest.TestCase):
         banned_names = ("place_order", "new_order", "send_order", "cancel_order", "withdraw", "transfer", "sign")
         for p in SOURCES:
             tree = ast.parse(p.read_text())
+            # protocol.py usa hashlib únicamente para el SHA-256 del bloqueo OOS (sin hmac, sin firma, sin red)
+            allowed = {"hashlib"} if p.name == "protocol.py" else set()
             for n in ast.walk(tree):
                 if isinstance(n, ast.Import):
                     for a in n.names:
-                        self.assertNotIn(a.name.split(".")[0], banned_imports, f"{p.name} importa {a.name}")
+                        self.assertNotIn(a.name.split(".")[0], banned_imports - allowed, f"{p.name} importa {a.name}")
                 if isinstance(n, ast.ImportFrom) and n.module and not n.level:
-                    self.assertNotIn(n.module.split(".")[0], banned_imports, f"{p.name} importa {n.module}")
+                    self.assertNotIn(n.module.split(".")[0], banned_imports - allowed, f"{p.name} importa {n.module}")
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     name = n.name.lower()
                     for b in banned_names:

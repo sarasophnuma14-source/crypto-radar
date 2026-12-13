@@ -55,6 +55,15 @@ class UniverseTests(unittest.TestCase):
         self.assertEqual(r.excluded["FUSDT"], "LOW_VOLUME"); self.assertEqual(r.excluded["GUSDT"], "WIDE_SPREAD")
         self.assertEqual(r.excluded["HUSDT"], "NO_VALID_BOOK")
 
+    def test_universe_update_between_refreshes(self):
+        def run(insts):
+            return select_universe(insts, [tick(i.symbol) for i in insts], [book(i.symbol) for i in insts])
+        before = run([inst("AUSDT"), inst("BUSDT")])
+        after = run([inst("AUSDT", status="BREAK"), inst("BUSDT", tick_size=D("0.01")), inst("CUSDT")])   # A suspendido, C nuevo
+        self.assertEqual(before.symbols and sorted(before.symbols), ["AUSDT", "BUSDT"])
+        self.assertEqual(sorted(after.symbols), ["BUSDT", "CUSDT"])
+        self.assertEqual(after.excluded["AUSDT"], "STATUS_BREAK")
+
     def test_no_silent_top20_cap(self):
         insts = [inst(f"C{i:03d}USDT") for i in range(300)]
         r = select_universe(insts, [tick(i.symbol) for i in insts], [book(i.symbol) for i in insts])
