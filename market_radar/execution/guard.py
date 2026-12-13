@@ -33,8 +33,18 @@ def assert_order_allowed(env: Environment, base_url: Optional[str] = None, os_en
         raise LiveTradingForbidden("Órdenes en producción bloqueadas de forma permanente en este código.")
     if env is Environment.PAPER:
         return
-    host = urlsplit(base_url or "").hostname
+    _assert_testnet_url(base_url)
+
+
+def _assert_testnet_url(base_url: Optional[str]) -> None:
+    """Validación ESTRICTA: solo `https://testnet.binancefuture.com[:443][/]`. Evita diferenciales de parseo (userinfo, `\\`, etc.)."""
+    u = base_url if isinstance(base_url, str) else ""
+    if not u or any(ch in u for ch in ("\\", "@", " ", "\t", "\r", "\n", "#", "?")) or not u.isascii():
+        raise LiveTradingForbidden("URL de órdenes no permitida (solo Testnet)")
+    parts = urlsplit(u)
+    host = parts.hostname
     if host in PRODUCTION_HOSTS or host not in TESTNET_REST_HOSTS:
         raise LiveTradingForbidden(f"Host no permitido para órdenes (solo testnet): {host}")
-    if urlsplit(base_url).scheme != "https":
-        raise LiveTradingForbidden("Testnet exige https")
+    if parts.scheme != "https" or parts.netloc.lower() not in {h + sfx for h in TESTNET_REST_HOSTS for sfx in ("", ":443")} \
+            or parts.path not in ("", "/"):
+        raise LiveTradingForbidden("Testnet exige https://testnet.binancefuture.com sin credenciales, ruta ni parámetros")

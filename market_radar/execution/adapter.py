@@ -149,6 +149,13 @@ class BinanceTestnetAdapter(ExchangeAdapter):
         self.limiter = limiter or WeightLimiter(1200, 0.6)
         self._log = get_logger("execution.testnet")
 
+    def _scrub(self, text: str) -> str:
+        """Elimina los valores literales de las credenciales (el servidor o un proxy podrían repetirlos en un mensaje)."""
+        for v in (self._creds.api_secret, self._creds.api_key):
+            if v:
+                text = text.replace(v, "***REDACTED***")
+        return text
+
     # ---- único punto de salida firmada ----
     def _signed(self, method: str, path: str, params: Dict[str, Any]) -> Any:
         if (method, path) not in ALLOWED:
@@ -168,7 +175,7 @@ class BinanceTestnetAdapter(ExchangeAdapter):
                 resp = self._transport(method, url, {"X-MBX-APIKEY": self._creds.api_key}, self._timeout)
             except TransportError as e:
                 if is_write:
-                    raise OrderOutcomeUnknown(f"{method} {path}: {e}") from e
+                    raise OrderOutcomeUnknown(self._scrub(f"{method} {path}: {e}")) from None
                 last = e
                 self._sleep(min(4.0, 0.5 * 2 ** attempt))
                 continue
@@ -197,6 +204,7 @@ class BinanceTestnetAdapter(ExchangeAdapter):
                 code, msg = j.get("code"), str(j.get("msg", msg))
             except (ValueError, AttributeError):
                 pass
+            msg = self._scrub(msg)
             log_event(self._log, 30, "exchange_rejected", path=path, status=resp.status, code=code, msg=msg)
             raise BinanceAPIError(resp.status, code, msg)
         assert last is not None

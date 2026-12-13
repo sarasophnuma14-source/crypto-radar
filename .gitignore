@@ -2,3 +2,9 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Artefactos locales del bot (auditoría, claves)
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
