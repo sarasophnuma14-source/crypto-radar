@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Tuple
 
 from ..domain.models import Candle, Instrument
 from .ema20_backtest import Ema20Backtester, full_report, load_csv
-from .protocol import OosLocked, config_from_dict, config_hash, reveal_oos
+from .protocol import (OosLocked, config_from_dict, cost_basis, data_manifest, lock_components, lock_hash, reveal_oos,
+                       verify_lock)
 
 STEP = 180_000
 
@@ -88,6 +89,38 @@ def load_dir(data_dir: Path):
     return candles, insts, funding, spans
 
 
+def cost_report(cfg, raw, trades, metrics_all, funding, insts) -> Dict:
+    """Cada componente de coste se declara por separado: modelo, origen (ASSUMED/MEASURED/OBSERVED) y total aplicado."""
+    basis = cost_basis(raw, cfg)
+    syms = sorted(insts)
+    overrides = {s: b for s, b in cfg.slippage_bps_by_symbol.items() if s in insts}
+    slip_measured = basis["slippage"]["basis"] == "MEASURED"
+    n_meas = len(overrides) if slip_measured else 0
+    slip_basis = ("MEASURED" if syms and n_meas == len(syms) else "MIXED" if n_meas else "ASSUMED")
+    slip = {"model": "bps adversos sobre el precio de referencia; MISMO bps en entrada y salida",
+            "default_bps_assumed": cfg.risk.slippage_bps, "basis": slip_basis, "source": basis["slippage"]["source"],
+            "symbols_measured": sorted(overrides) if slip_measured else [],
+            "symbols_assumed": [s for s in syms if not (slip_measured and s in overrides)]}
+    with_f = sorted(s for s in syms if funding.get(s))
+    comps = {
+        "commission": {"model": "taker, por lado (entrada y salida)", "bps_per_side": cfg.risk.taker_fee_bps,
+                       "basis": basis["commission"]["basis"], "source": basis["commission"]["source"],
+                       "applied_total": metrics_all["fees"]},
+        "slippage_entry": {**slip, "applied_total": metrics_all["slippage_entry"]},
+        "slippage_exit": {**slip, "applied_total": metrics_all["slippage_exit"]},
+        "funding": {"model": "tasas históricas reales aplicadas sobre el nocional (precio de mark aproximado con la apertura de la vela)",
+                    "basis": "OBSERVED_HISTORICAL" if with_f else "NOT_INCLUDED",
+                    "symbols_with_data": with_f, "symbols_without_data": [s for s in syms if s not in with_f],
+                    "applied_total": metrics_all["funding"]},
+    }
+    assumed = [k for k, v in comps.items() if v["basis"] in ("ASSUMED", "MIXED", "NOT_INCLUDED")]
+    comps["summary"] = {"assumed_or_missing_components": assumed,
+                        "measured_or_observed_components": [k for k, v in comps.items() if k != "summary" and k not in assumed],
+                        "statement": ("Componentes SUPUESTOS o ausentes: " + ", ".join(assumed)) if assumed else
+                        "Todos los componentes proceden de medición/observación declarada"}
+    return comps
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default="bt_data")
@@ -99,36 +132,58 @@ def main(argv=None) -> int:
     ap.add_argument("--symbols", nargs="*")
     ap.add_argument("--final-oos", action="store_true")
     ap.add_argument("--min-trades", type=int, default=100)
+    ap.add_argument("--pin-lock", default=None, help="hash del candado fijado externamente; exige coincidencia")
     a = ap.parse_args(argv)
     data_dir, out = Path(a.data_dir), Path(a.out)
-    raw = json.loads(Path(a.config).read_text()) if a.config else {}
-    cfg = config_from_dict(raw)
+    lock_path = str(out / "oos_lock.json")
+    try:
+        raw = json.loads(Path(a.config).read_text()) if a.config else {}
+        cfg = config_from_dict(raw)
+    except (ValueError, TypeError, OSError) as e:
+        print(f"CONFIGURACIÓN INVÁLIDA: {e}", file=sys.stderr)
+        return 2
     if a.fetch:
+        if os.path.exists(lock_path):
+            print("RECHAZADO: el OOS ya fue revelado; no se pueden volver a descargar/alterar los datos.", file=sys.stderr)
+            return 5
         try:
             fetch_all(data_dir, _ms(a.start), _ms(a.end), symbols=a.symbols)
         except Exception as e:     # sin red u otro fallo: no se fabrica nada
             print(f"NO EJECUTADO: fallo de descarga: {type(e).__name__}: {e}", file=sys.stderr)
             return 4
+    if not data_dir.is_dir():
+        print("NO EJECUTADO: no hay datos históricos en", data_dir, file=sys.stderr)
+        return 4
+    manifest = data_manifest(data_dir)
     candles, insts, funding, spans = load_dir(data_dir)
     if not candles:
         print("NO EJECUTADO: no hay datos históricos en", data_dir, file=sys.stderr)
         return 4
     out.mkdir(parents=True, exist_ok=True)
     t_min, t_max = min(c.open_time_ms for c in candles), max(c.close_time_ms for c in candles)
-    extra = {"t_min": t_min, "t_max": t_max, "symbols": sorted(insts)}
-    if a.final_oos:
-        try:
-            reveal_oos(str(out / "oos_lock.json"), cfg, extra)
-        except OosLocked as e:
-            print(f"RECHAZADO: {e}", file=sys.stderr)
-            return 5
+    extra = {"t_min": t_min, "t_max": t_max, "symbols": sorted(insts), "fetch_start": a.start, "fetch_end": a.end,
+             "min_trades": a.min_trades, "segments": {"fractions": [0.6, 0.2, 0.2], "walk_forward_windows": 4},
+             "cost_basis": cost_basis(raw, cfg), "protocol": 2}
+    try:
+        comp = lock_components(cfg, raw, manifest, extra)
+        locked = verify_lock(lock_path, comp, a.pin_lock)           # con candado existente TODA ejecución debe coincidir
+        if a.final_oos:
+            locked = reveal_oos(lock_path, cfg, extra, raw, manifest, a.pin_lock)
+    except OosLocked as e:
+        print(f"RECHAZADO: {e}", file=sys.stderr)
+        return 5
     bt = Ema20Backtester(insts, cfg, funding, spans)
     trades = bt.run(candles)
+    try:                                                           # los datos no pueden cambiar durante la ejecución
+        if data_manifest(data_dir) != manifest:
+            raise OosLocked("los archivos de datos cambiaron durante la ejecución")
+    except OosLocked as e:
+        print(f"RECHAZADO: {e}", file=sys.stderr)
+        return 5
     rep = full_report(trades, t_min, t_max, cfg.initial_equity, a.final_oos, a.min_trades)
-    rep["meta"] = {"config_hash": config_hash(cfg, extra), "symbols": len(insts), "candles": len(candles), "rejections": bt.rejections,
-                   "cost_basis": "MEDIDO: " + str(raw.get("cost_source")) if raw.get("costs_measured") else
-                   "SUPUESTO (5 bps comisión, 2 bps slippage por lado, sin medir)",
-                   "funding": "incluido" if funding else "NO incluido (sin datos)",
+    rep["meta"] = {"lock_hash": lock_hash(comp), "oos_lock": "registrado" if locked else "no revelado", "symbols": len(insts),
+                   "candles": len(candles), "data_files": len(manifest), "rejections": bt.rejections,
+                   "costs": cost_report(cfg, raw, trades, rep["overall_metrics"], funding, insts),
                    "universe": "punto-en-el-tiempo (altas/bajas) + filtro de volumen" if spans else "estático",
                    "survivorship": "Revisar: exchangeInfo solo lista contratos vigentes o recientemente dados de baja"}
     (out / "report.json").write_text(json.dumps(rep, indent=2, default=str))

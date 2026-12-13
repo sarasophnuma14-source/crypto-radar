@@ -68,6 +68,8 @@ class Trade:
     confirm_price: float
     bars_held: int
     funding: float = 0.0        # ya incluido en net_pnl (negativo = pagado)
+    slippage_entry: float = 0.0   # parte de `slippage` correspondiente a la entrada
+    slippage_exit: float = 0.0    # parte correspondiente a la salida
 
 
 @dataclass
@@ -219,13 +221,14 @@ class Ema20Backtester:
         fees = o.entry_fee + exit_fee
         net = gross - fees + o.funding
         ref_entry = float(o.plan.entry_ref)
-        slippage = (abs(o.entry - ref_entry) + abs(fill - price)) * qty
+        slip_in, slip_out = abs(o.entry - ref_entry) * qty, abs(fill - price) * qty
+        slippage = slip_in + slip_out
         risk = o.plan.est_risk
         self.trades.append(Trade(
             o.sig.signal_id, o.sig.symbol, o.sig.direction, o.entry_time_ms, t, o.entry, fill, float(o.plan.stop_price),
             float(o.plan.take_profit), qty, risk, fees, slippage, gross, net, net / risk if risk > 0 else float("nan"),
             reason, vol_regime(o.sig.atr, o.sig.confirm_price), o.sig.ema, o.sig.breakout_price, o.sig.retest_price,
-            o.sig.confirm_price, o.bars, o.funding))
+            o.sig.confirm_price, o.bars, o.funding, slip_in, slip_out))
         self.equity += net
         self.equity_curve.append((t, self.equity))
         self.risk.record_close(o.sig.symbol, net, t)
@@ -257,6 +260,7 @@ def metrics(trades: Sequence[Trade], initial_equity: float = 10_000.0) -> Dict:
         "net_return": sum(t.net_pnl for t in trades) / initial_equity,
         "realized_rr": (avg_w / avg_l) if avg_l > 0 else float("nan"),
         "funding": sum(t.funding for t in trades), "fees": sum(t.fees for t in trades), "slippage": sum(t.slippage for t in trades),
+        "slippage_entry": sum(t.slippage_entry for t in trades), "slippage_exit": sum(t.slippage_exit for t in trades),
     }
 
 

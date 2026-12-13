@@ -80,3 +80,19 @@ python tests/test_suite.py
 python -m market_radar.integration.testnet_battery      # exit 4 sin credenciales
 python -m market_radar.runtime.run_bot --check
 ```
+
+---
+
+## Auditoría correctiva (commit auditado `f74aaff`)
+
+Cada hallazgo se corrige con pruebas que lo reproducen. Testnet y el backtest real siguen **NO EJECUTADOS** (sin red ni credenciales); el OOS no se ha ejecutado ni revelado.
+
+| Hallazgo | Corrección | Pruebas |
+|---|---|---|
+| P0-1 Resultado ambiguo | `OrderOutcomeUnknown` sin resolver → `PENDING/ENTRY_OUTCOME_UNKNOWN`, señal `ENTRY_UNRESOLVED` (reserva de `signal_id` y exposición), símbolo bloqueado, alerta persistente. `resolve_unresolved()` reconcilia por `clientOrderId`, órdenes, posiciones y fills; nunca reenvía; cancela idempotentemente; `mark_resolved_manually` auditado. Se ejecuta en `sync_closed` y al reiniciar (`Reconciler`). | `test_execution_audit.py` (timeout con/sin ejecución, exchange inconsistente, reinicio, orden hallada tras varias consultas) |
+| P0-2 Riesgo post-fill | `_verify_fill_risk`: recalcula con fill real, stop, comisiones y slippage; eventos `RISK_RECALCULATED`/`RISK_REDUCED`; reduce con orden reduce-only o cierra (`RISK_EXCEEDED_AFTER_FILL`); el stop nunca se ensancha. | `test_execution_audit.py` (slippage > 2 bps, fills parciales, referencia vs ejecutado) |
+| P0-3 Candado OOS | `oos_lock.json` guarda y hashea: config cruda y efectiva, SHA-256 de cada archivo (velas, funding, `meta.json`), fechas efectivas, universo, selección, supuestos de coste. Con candado existente, cualquier ejecución que difiera → exit 5, sin resultados; `--fetch` rechazado; re-verificación tras la ejecución; `--pin-lock`. | `OosDataLockTests` (sustitución de CSV, funding, meta, archivo añadido, config/costes, candado manipulado, pin) |
+| P1-4 Costes | `meta.costs` por componente: comisión, slippage entrada/salida, funding; cada uno `ASSUMED`/`MEASURED`/`OBSERVED_HISTORICAL`/`NOT_INCLUDED` con fuente y total aplicado. `cost_basis` en la config exige fuente. | `CostTransparencyTests` |
+| P1-5 Pérdida diaria | Pérdida realizada + PnL no realizado negativo; si el no realizado no está disponible → `UNREALIZED_PNL_UNAVAILABLE` (bloquea); exposición = máx(interna, exchange); estado de riesgo persistido y restaurado. | `test_execution_audit.py` |
+
+Limitación: borrar `oos_lock.json` elude el candado; fijar el hash externamente con `--pin-lock`.

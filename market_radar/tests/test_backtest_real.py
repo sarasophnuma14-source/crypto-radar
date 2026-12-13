@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -6,7 +8,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from market_radar.backtesting import run_real_backtest as R
-from market_radar.backtesting.ema20_backtest import BacktestConfig, Ema20Backtester, make_instrument, synthetic_candles
+from market_radar.backtesting.ema20_backtest import BacktestConfig, Ema20Backtester, make_instrument, metrics, synthetic_candles
 from market_radar.backtesting.protocol import OosLocked, config_from_dict, config_hash, reveal_oos
 from market_radar.domain.models import FundingRatePoint
 from market_radar.strategies.ema20_retest import Ema20Params
@@ -124,7 +126,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(R.main(args), 0)
             rep = json.loads((Path(d) / "o/report.json").read_text())
             self.assertIsInstance(rep["oos"], str)                   # OCULTO por defecto
-            self.assertIn("SUPUESTO", rep["meta"]["cost_basis"])
+            self.assertEqual(rep["meta"]["costs"]["commission"]["basis"], "ASSUMED")
             self.assertEqual(R.main(args + ["--final-oos"]), 0)
             cfgp.write_text(json.dumps({"strategy": {"min_slope_per_bar": 0.0, "max_wait_candles": 7}}))
             self.assertEqual(R.main(args + ["--final-oos"]), 5)      # parámetros cambiados tras ver OOS: rechazado
@@ -133,6 +135,108 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(R.main(["--data-dir", d, "--out", d + "/o"]), 4)
             self.assertFalse((Path(d) / "o/report.json").exists())
+
+
+class OosDataLockTests(unittest.TestCase):
+    """El candado OOS queda vinculado a datos, funding, metadatos y configuración (auditoría P0-3)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = Path(self.tmp.name)
+        self.data, self.out, self.cfgp = d / "data", d / "o", d / "c.json"
+        R.fetch_all(self.data, 0, 6000 * S, rest=FakeRest(synthetic_candles("BTCUSDT", 6000, 11, price=100.0)))
+        self.raw = {"strategy": {"min_slope_per_bar": 0.0}}
+        self.cfgp.write_text(json.dumps(self.raw))
+        self.args = ["--data-dir", str(self.data), "--out", str(self.out), "--config", str(self.cfgp)]
+        self.assertEqual(self.run_quiet(["--final-oos"]), 0)          # datos sintéticos: solo valida el mecanismo
+        (self.out / "report.json").unlink()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_quiet(self, extra=()):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return R.main(self.args + list(extra))
+
+    def assertRejected(self, extra=()):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = R.main(self.args + list(extra))
+        self.assertEqual(rc, 5)
+        self.assertEqual(buf.getvalue(), "")                             # no se muestran resultados
+        self.assertFalse((self.out / "report.json").exists())
+
+    def test_same_data_and_config_still_reproducible(self):
+        self.assertEqual(self.run_quiet(["--final-oos"]), 0)
+
+    def test_replaced_candle_file_invalidates(self):
+        f = self.data / "BTCUSDT.csv"
+        f.write_text(f.read_text() + "\n")
+        self.assertRejected(); self.assertRejected(["--final-oos"])
+
+    def test_modified_funding_invalidates(self):
+        f = next(self.data.glob("*.funding.csv"))
+        f.write_text(f.read_text().replace("0.0001", "0.0009"))
+        self.assertRejected()
+
+    def test_modified_meta_invalidates(self):
+        f = self.data / "meta.json"
+        m = json.loads(f.read_text()); m["tampered"] = 1
+        f.write_text(json.dumps(m))
+        self.assertRejected()
+
+    def test_added_data_file_invalidates(self):
+        (self.data / "ETHUSDT.csv").write_text((self.data / "BTCUSDT.csv").read_text())
+        self.assertRejected()
+
+    def test_config_change_including_costs_invalidates(self):
+        self.cfgp.write_text(json.dumps({"strategy": {"min_slope_per_bar": 0.0}, "risk": {"taker_fee_bps": 1.0}}))
+        self.assertRejected()
+        self.cfgp.write_text(json.dumps({**self.raw, "cost_basis": {"commission": {"basis": "MEASURED", "source": "x"}}}))
+        self.assertRejected()
+
+    def test_fetch_refused_after_lock_and_pin_enforced(self):
+        self.assertRejected(["--fetch"])
+        self.assertEqual(self.run_quiet(["--pin-lock", "0" * 64]), 5)
+
+    def test_tampered_lock_file_rejected(self):
+        lp = self.out / "oos_lock.json"
+        lk = json.loads(lp.read_text()); lk["components"]["data_manifest"]["BTCUSDT.csv"] = "0" * 64
+        lp.write_text(json.dumps(lk))
+        self.assertRejected()
+
+
+class CostTransparencyTests(unittest.TestCase):
+    """Cada componente de coste se etiqueta por separado (auditoría P1-4)."""
+
+    def report(self, raw):
+        cfg = config_from_dict(raw)
+        bt, _ = one_trade(cfg=cfg)
+        m = metrics(bt.trades, cfg.initial_equity)
+        return R.cost_report(cfg, raw, bt.trades, m, {}, INST)
+
+    def test_slippage_measured_does_not_label_commission_measured(self):
+        raw = {"slippage_bps_by_symbol": {"BTCUSDT": 3.0},
+               "cost_basis": {"slippage": {"basis": "MEASURED", "source": "libro de órdenes testnet 2024-01"}}}
+        c = self.report(raw)
+        self.assertEqual(c["slippage_entry"]["basis"], "MEASURED")
+        self.assertEqual(c["slippage_exit"]["basis"], "MEASURED")
+        self.assertEqual(c["commission"]["basis"], "ASSUMED")
+        self.assertEqual(c["funding"]["basis"], "NOT_INCLUDED")
+        self.assertIn("commission", c["summary"]["assumed_or_missing_components"])
+        self.assertIn("slippage_entry", c["summary"]["measured_or_observed_components"])
+
+    def test_default_everything_assumed_and_split_entry_exit(self):
+        c = self.report({})
+        self.assertEqual(c["slippage_entry"]["basis"], "ASSUMED")
+        self.assertGreater(c["slippage_entry"]["applied_total"], 0)
+        self.assertGreater(c["slippage_exit"]["applied_total"], 0)
+
+    def test_measured_requires_source_and_values(self):
+        with self.assertRaises(ValueError):
+            config_from_dict({"cost_basis": {"commission": {"basis": "MEASURED"}}})
+        with self.assertRaises(ValueError):
+            config_from_dict({"cost_basis": {"slippage": {"basis": "MEASURED", "source": "x"}}})
 
 
 if __name__ == "__main__":
