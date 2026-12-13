@@ -7,6 +7,10 @@ Garantías anti-sesgo (cada una cubierta por tests):
 - El tamaño se calcula con el patrimonio REALIZADO conocido en el momento de entrar, con el mismo `build_plan` que el bot.
 - Comisiones y slippage se aplican a la entrada y a la salida (también a TP: se asume orden de mercado disparada).
 - Si en una misma vela se tocan stop y TP se asume el STOP (peor caso). Un hueco que supera el stop se ejecuta a la apertura.
+- Funding: se liquida en cada instante de funding atravesado por una posición abierta (nocional = cantidad × apertura de la
+  vela que lo contiene, aproximando el mark price). El que paga es el largo si la tasa > 0 y el corto si < 0.
+- Universo punto-en-el-tiempo: `lifespans` (alta/baja por símbolo) y filtro de volumen 24 h calculado SOLO con velas pasadas.
+  Una baja (delisting) cierra la posición abierta a la última vela disponible con motivo DELISTED.
 - No hay optimizador: los parámetros son fijos y se evalúan por tramos temporales (desarrollo / validación / OOS).
   El tramo OOS permanece oculto salvo `reveal_oos=True`.
 """
@@ -14,7 +18,9 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass, field, replace
+from bisect import bisect_left
 from decimal import Decimal
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -32,6 +38,8 @@ class BacktestConfig:
     max_hold_bars: int = 240            # 12 h en 3 m; salida forzada al cierre
     strategy: Ema20Params = field(default_factory=Ema20Params)
     risk: RiskParams = field(default_factory=RiskParams)
+    min_quote_volume_24h: float = 0.0          # 0 = desactivado; con datos reales usar el mismo umbral que el bot (10 M)
+    slippage_bps_by_symbol: Dict[str, float] = field(default_factory=dict)   # slippage MEDIDO por símbolo (override)
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,7 @@ class Trade:
     retest_price: float
     confirm_price: float
     bars_held: int
+    funding: float = 0.0        # ya incluido en net_pnl (negativo = pagado)
 
 
 @dataclass
@@ -69,6 +78,7 @@ class _Open:
     entry_time_ms: int
     entry_fee: float
     bars: int = 0
+    funding: float = 0.0
 
 
 def make_instrument(symbol: str, tick: str = "0.01", step: str = "0.001", min_qty: str = "0.001",
@@ -85,8 +95,16 @@ def vol_regime(atr: float, price: float) -> str:
 
 
 class Ema20Backtester:
-    def __init__(self, instruments: Dict[str, Instrument], cfg: Optional[BacktestConfig] = None):
+    def __init__(self, instruments: Dict[str, Instrument], cfg: Optional[BacktestConfig] = None,
+                 funding: Optional[Dict[str, Sequence[Tuple[int, float]]]] = None,
+                 lifespans: Optional[Dict[str, Tuple[int, Optional[int]]]] = None):
         self.cfg = cfg or BacktestConfig()
+        self.funding = {k: sorted(v) for k, v in (funding or {}).items()}
+        self.lifespans = lifespans or {}
+        self._qv: Dict[str, deque] = {}
+        self._last: Dict[str, Candle] = {}
+        self._delisted: set = set()
+        self._rp_cache: Dict[str, RiskParams] = {}
         self.inst = instruments
         self.strategy = Ema20RetestStrategy(self.cfg.strategy)
         self.risk = RiskManager(self.cfg.risk)
@@ -97,6 +115,14 @@ class Ema20Backtester:
         self._pending: Dict[str, Signal] = {}
         self._open: Dict[str, _Open] = {}
         self._last_t = -1
+
+    def _rp(self, sym: str) -> RiskParams:
+        bps = self.cfg.slippage_bps_by_symbol.get(sym)
+        if bps is None:
+            return self.cfg.risk
+        if sym not in self._rp_cache:
+            self._rp_cache[sym] = replace(self.cfg.risk, slippage_bps=bps)
+        return self._rp_cache[sym]
 
     # ---- API ----
     def run(self, candles: Iterable[Candle]) -> List[Trade]:
@@ -113,6 +139,12 @@ class Ema20Backtester:
             raise ValueError("velas fuera de orden cronológico")
         self._last_t = c.open_time_ms
         sym = c.symbol
+        if sym in self._delisted:
+            return
+        span = self.lifespans.get(sym)
+        if span is not None and c.open_time_ms < span[0]:
+            return                              # aún no listado: el universo es punto-en-el-tiempo
+        q = self._qv.setdefault(sym, deque(maxlen=480))
         sig = self._pending.pop(sym, None)
         if sig is not None and c.open_time_ms == sig.confirm_time_ms + 1:
             self._try_enter(sig, c)             # entrada a la APERTURA de la vela siguiente
@@ -120,20 +152,31 @@ class Ema20Backtester:
         if o is not None:
             self._manage(o, c)
         s = self.strategy.on_candle(c, c.close_time_ms + 1)     # solo ve velas ya cerradas
+        q.append(c.quote_volume)                                # el volumen incluye esta vela ya cerrada (causal)
+        self._last[sym] = c
         if s is not None and sym not in self._open:
-            self._pending[sym] = s
+            if self.cfg.min_quote_volume_24h > 0 and (len(q) < 480 or sum(q) < self.cfg.min_quote_volume_24h):
+                self._reject("LOW_LIQUIDITY_AT_SIGNAL")
+            else:
+                self._pending[sym] = s
+        if span is not None and span[1] is not None and c.close_time_ms + 1 >= span[1]:     # baja del contrato
+            self._delisted.add(sym)
+            self._pending.pop(sym, None)
+            o = self._open.get(sym)
+            if o is not None:
+                self._close(o, c.close, c.close_time_ms, "DELISTED", slip=True)
 
     # ---- entrada ----
     def _try_enter(self, sig: Signal, c: Candle) -> None:
         inst = self.inst.get(sig.symbol)
-        plan = build_plan(sig.symbol, sig.direction, c.open, sig.stop_price, self.equity, inst, self.cfg.risk)
+        plan = build_plan(sig.symbol, sig.direction, c.open, sig.stop_price, self.equity, inst, self._rp(sig.symbol))
         if not isinstance(plan, SizingPlan):
             return self._reject(plan.reason)
         rej = self.risk.check_entry(plan, self.equity, self.equity, c.open_time_ms)
         if rej is not None:
             return self._reject(rej.reason)
         entry = float(plan.entry_effective)
-        fee = float(plan.quantity) * entry * self.cfg.risk.taker_fee_bps / 1e4
+        fee = float(plan.quantity) * entry * self._rp(sig.symbol).taker_fee_bps / 1e4
         self.risk.record_open(sig.symbol, plan.notional)
         self._open[sig.symbol] = _Open(sig, plan, entry, c.open_time_ms, fee)
 
@@ -144,6 +187,14 @@ class Ema20Backtester:
     def _manage(self, o: _Open, c: Candle) -> None:
         o.bars += 1
         long = o.sig.direction == "LONG"
+        fl = self.funding.get(o.sig.symbol)
+        if fl:
+            i = bisect_left(fl, (c.open_time_ms, float("-inf")))
+            while i < len(fl) and fl[i][0] <= c.close_time_ms:
+                ft, rate = fl[i]
+                if ft >= o.entry_time_ms:
+                    o.funding -= (rate if long else -rate) * float(o.plan.quantity) * c.open
+                i += 1
         stop, tp = float(o.plan.stop_price), float(o.plan.take_profit)
         # hueco a través del stop: se ejecuta a la apertura (peor que el stop)
         if (long and c.open <= stop) or (not long and c.open >= stop):
@@ -159,13 +210,14 @@ class Ema20Backtester:
 
     def _close(self, o: _Open, price: float, t: int, reason: str, slip: bool) -> None:
         long = o.sig.direction == "LONG"
-        k = self.cfg.risk.slippage_bps / 1e4 if slip else 0.0
+        rp = self._rp(o.sig.symbol)
+        k = rp.slippage_bps / 1e4 if slip else 0.0
         fill = price * (1 - k) if long else price * (1 + k)
         qty = float(o.plan.quantity)
         gross = (fill - o.entry) * qty if long else (o.entry - fill) * qty
-        exit_fee = qty * fill * self.cfg.risk.taker_fee_bps / 1e4
+        exit_fee = qty * fill * rp.taker_fee_bps / 1e4
         fees = o.entry_fee + exit_fee
-        net = gross - fees
+        net = gross - fees + o.funding
         ref_entry = float(o.plan.entry_ref)
         slippage = (abs(o.entry - ref_entry) + abs(fill - price)) * qty
         risk = o.plan.est_risk
@@ -173,7 +225,7 @@ class Ema20Backtester:
             o.sig.signal_id, o.sig.symbol, o.sig.direction, o.entry_time_ms, t, o.entry, fill, float(o.plan.stop_price),
             float(o.plan.take_profit), qty, risk, fees, slippage, gross, net, net / risk if risk > 0 else float("nan"),
             reason, vol_regime(o.sig.atr, o.sig.confirm_price), o.sig.ema, o.sig.breakout_price, o.sig.retest_price,
-            o.sig.confirm_price, o.bars))
+            o.sig.confirm_price, o.bars, o.funding))
         self.equity += net
         self.equity_curve.append((t, self.equity))
         self.risk.record_close(o.sig.symbol, net, t)
@@ -204,7 +256,7 @@ def metrics(trades: Sequence[Trade], initial_equity: float = 10_000.0) -> Dict:
         "net_pnl": sum(t.net_pnl for t in trades),
         "net_return": sum(t.net_pnl for t in trades) / initial_equity,
         "realized_rr": (avg_w / avg_l) if avg_l > 0 else float("nan"),
-        "fees": sum(t.fees for t in trades), "slippage": sum(t.slippage for t in trades),
+        "funding": sum(t.funding for t in trades), "fees": sum(t.fees for t in trades), "slippage": sum(t.slippage for t in trades),
     }
 
 
@@ -310,14 +362,14 @@ def synthetic_candles(symbol: str, n: int, seed: int, start_ms: int = 0, price: 
 
 
 def load_csv(path: str, symbol: str) -> List[Candle]:
-    """CSV: open_time_ms,open,high,low,close,volume (velas cerradas de 3 m)."""
+    """CSV: open_time_ms,open,high,low,close,volume[,quote_volume] (velas cerradas de 3 m)."""
     import csv
     out = []
     with open(path, newline="") as f:
         for r in csv.DictReader(f):
             t = int(r["open_time_ms"])
             out.append(Candle(symbol, "3m", t, t + 179_999, float(r["open"]), float(r["high"]), float(r["low"]),
-                              float(r["close"]), float(r.get("volume", 0) or 0), 0.0, 0, 0.0, 0.0, True))
+                              float(r["close"]), float(r.get("volume", 0) or 0), float(r.get("quote_volume", 0) or 0), 0, 0.0, 0.0, True))
     return out
 
 
