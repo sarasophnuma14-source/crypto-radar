@@ -224,5 +224,28 @@ class T(unittest.TestCase):
         sid = next(iter(before)); self.assertTrue(sid.startswith("BTCUSDT:LONG:"))
 
 
+class TPlus(unittest.TestCase):
+    """EMA20 RETEST PLUS (fuera de CORE)."""
+    def test_configs_and_resample(self):
+        from radar.ema20 import retest_plus as P
+        self.assertEqual(len(P.configs()), P.N_VARIANTS)
+        self.assertEqual(len({P.cfg_id(p) for p in P.configs()}), 48)
+        t0 = T0 - T0 % (15 * 60_000)
+        b = {"sym": "X", "t": [t0 + i * R.BAR_MS for i in range(10)], "o": list(range(1, 11)),
+             "h": [x + 0.5 for x in range(1, 11)], "l": [x - 0.5 for x in range(1, 11)], "c": [x + 0.1 for x in range(1, 11)]}
+        r = P.resample(b, 15)
+        self.assertEqual(r["t"], [t0, t0 + 15 * 60_000])
+        self.assertEqual((r["o"][0], r["h"][0], r["l"][0], r["c"][0]), (1, 5.5, 0.5, 5.1))
+
+    def test_long_only_filter(self):
+        from radar.ema20 import retest_plus as P
+        eng = P.EnginePlus("X", {"tf": "15m", "lados": "long", "tendencia": "ninguna", "sl_buf": 1.0, "rr": 3.0})
+        self.assertFalse(eng.accept("SHORT", 100)); self.assertTrue(eng.accept("LONG", 100))
+        eng = P.EnginePlus("X", {"tf": "1h", "lados": "ambos", "tendencia": "ema200", "sl_buf": 1.0, "rr": 3.0})
+        eng.e200 = 100
+        self.assertTrue(eng.accept("LONG", 101)); self.assertFalse(eng.accept("LONG", 99))
+        self.assertTrue(eng.accept("SHORT", 99)); self.assertEqual(eng.rr, 3.0)
+
+
 if __name__ == "__main__":
     unittest.main()

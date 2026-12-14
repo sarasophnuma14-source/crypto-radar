@@ -36,8 +36,11 @@ IDLE, WAIT_L, WAIT_S, WARMUP = "IDLE", "WAITING_RETEST_LONG", "WAITING_RETEST_SH
 class Engine:
     """Procesa velas cerradas de un símbolo y devuelve eventos. self.signals guarda cada señal por su identificador."""
 
-    def __init__(self, symbol, timeframe=TIMEFRAME, sink=None):
+    def __init__(self, symbol, timeframe=TIMEFRAME, sink=None, bar_ms=BAR_MS, sl_buf_atr=SL_BUF_ATR, rr=RR,
+                 min_bars=MIN_BARS):
+        # Los valores por defecto son los de la versión CORE. Otros valores solo los usa retest_plus (fuera de CORE).
         self.symbol, self.timeframe, self.sink = symbol, timeframe, sink
+        self.bar_ms, self.sl_buf_atr, self.rr, self.min_bars = bar_ms, sl_buf_atr, rr, min_bars
         self.signals = {}            # signal_id -> dict
         self.used_ids = set()
         self.last_t = None
@@ -115,7 +118,7 @@ class Engine:
             self._emit(out, "IGNORED_INVALID", t); return out
         if self.last_t is not None and t <= self.last_t:
             self._emit(out, "IGNORED_DUPLICATE", t); return out
-        if self.last_t is not None and t - self.last_t > BAR_MS:
+        if self.last_t is not None and t - self.last_t > self.bar_ms:
             dropped = self.wait is not None
             self._reset()
             self._emit(out, "DATA_GAP", t, gap_ms=t - self.last_t, wait_dropped=dropped)
@@ -131,7 +134,7 @@ class Engine:
         side = 0 if ema is None else (1 if c > ema else -1 if c < ema else 0)
 
         if self.state == WARMUP:
-            if self.n >= MIN_BARS and ema is not None and atr is not None and self.slope() is not None:
+            if self.n >= self.min_bars and ema is not None and atr is not None and self.slope() is not None:
                 self.state = IDLE
             self.side_hist.append(side)
             return out
@@ -161,11 +164,18 @@ class Engine:
                 reject = c > o if long_ else c < o
                 slope_ok = sl is not None and (sl >= SLOPE_MIN if long_ else -sl >= SLOPE_MIN)
                 if touch and reject and slope_ok:
-                    self._confirm(out, w, t, h if not long_ else l, atr, sl, now_ms)
+                    if self.accept(w["dir"], c):
+                        self._confirm(out, w, t, h if not long_ else l, atr, sl, now_ms)
+                    else:
+                        self._back_idle(out, "FILTERED", t)
                 elif touch and reject:
                     self._emit(out, "WEAK_SLOPE", t, direction=w["dir"], slope=sl)
         self.side_hist.append(side)
         return out
+
+    def accept(self, direction, close):
+        """Filtro extra de señales confirmadas. CORE no filtra nada; retest_plus lo redefine."""
+        return True
 
     def _back_idle(self, out, ev, t):
         self.state = IDLE
@@ -174,7 +184,7 @@ class Engine:
 
     def _confirm(self, out, w, t, extreme, atr, slope, now_ms):
         sid = f"{self.symbol}:{w['dir']}:{w['t']}"
-        confirm_ms = t + BAR_MS - 1
+        confirm_ms = t + self.bar_ms - 1
         now = confirm_ms if now_ms is None else now_ms
         self.state = IDLE
         self.wait = None
@@ -183,11 +193,11 @@ class Engine:
         self.used_ids.add(sid)
         if now - confirm_ms > MAX_AGE_MS:
             self._emit(out, "STALE_SIGNAL", t, signal_id=sid, age_ms=now - confirm_ms); return
-        stop = extreme - SL_BUF_ATR * atr if w["dir"] == "LONG" else extreme + SL_BUF_ATR * atr
+        stop = extreme - self.sl_buf_atr * atr if w["dir"] == "LONG" else extreme + self.sl_buf_atr * atr
         sig = {"strategy": STRATEGY, "version": VERSION, "symbol": self.symbol, "timeframe": self.timeframe,
                "direction": w["dir"], "signal_id": sid, "breakout_time_ms": w["t"], "confirm_time_ms": confirm_ms,
                "reason": f"ruptura {w['dir']} + retesteo a {w['count']} velas con rechazo y pendiente {slope:.6f}",
-               "stop_loss": stop, "entry_reference": None, "take_profit": None, "risk_reward": RR,
+               "stop_loss": stop, "entry_reference": None, "take_profit": None, "risk_reward": self.rr,
                "status": "CONFIRMED", "orders_sent": False}
         self.signals[sid] = sig
         self.pending = sid
@@ -196,7 +206,7 @@ class Engine:
     def _finish_plan(self, out, entry, t):
         sig = self.signals[self.pending]
         self.pending = None
-        plan = make_plan(sig["direction"], entry, sig["stop_loss"])
+        plan = make_plan(sig["direction"], entry, sig["stop_loss"], self.rr)
         if plan is None:
             sig["status"] = "REJECTED_PLAN"
         else:
@@ -209,26 +219,27 @@ class Engine:
         return json.dumps({k: s[k] for k in keys}, ensure_ascii=False)
 
 
-def make_plan(direction, entry, stop):
-    """Entrada, SL y TP a 2R. None si el SL queda del lado equivocado (plan rechazado)."""
+def make_plan(direction, entry, stop, rr=RR):
+    """Entrada, SL y TP a rr·R (2R en CORE). None si el SL queda del lado equivocado (plan rechazado)."""
     r = abs(entry - stop)
     if direction == "LONG":
-        tp = entry + RR * r
+        tp = entry + rr * r
         ok = stop < entry < tp
     else:
-        tp = entry - RR * r
+        tp = entry - rr * r
         ok = tp < entry < stop
     return {"entry": entry, "stop_loss": stop, "take_profit": tp, "risk": r} if ok and r > 0 else None
 
 
 # ------------------------------------------------------------------ backtest
-def backtest(b, cost, start_t=None, end_t=None):
+def backtest(b, cost, start_t=None, end_t=None, engine=None, min_risk=0.0):
     """Recorre las velas de un par (dict de listas de radar.ema20.data.load). Una posición a la vez; sale por SL o TP.
-    Solo cuentan las operaciones cuya entrada cae en [start_t, end_t). Devuelve operaciones y contadores."""
-    eng = Engine(b["sym"])
+    Solo cuentan las operaciones cuya entrada cae en [start_t, end_t). min_risk (fracción del precio): las señales con
+    el SL más cerca se descartan (0 en CORE). Devuelve operaciones y contadores."""
+    eng = engine or Engine(b["sym"])
     t, o, h, l, c = b["t"], b["o"], b["h"], b["l"], b["c"]
     trades, pos = [], None
-    stats = {"senales": 0, "ignoradas_con_posicion": 0, "planes_rechazados": 0, "huecos": 0}
+    stats = {"senales": 0, "ignoradas_con_posicion": 0, "planes_rechazados": 0, "huecos": 0, "riesgo_insuficiente": 0}
     for k in range(len(t)):
         pend = eng.pending
         evs = eng.process({"t": t[k], "o": o[k], "h": h[k], "l": l[k], "c": c[k], "v": 0.0})
@@ -244,6 +255,8 @@ def backtest(b, cost, start_t=None, end_t=None):
                     stats["planes_rechazados"] += 1
                 elif pos is not None:
                     stats["ignoradas_con_posicion"] += 1
+                elif abs(o[k] - sig["stop_loss"]) / o[k] < min_risk:
+                    stats["riesgo_insuficiente"] += 1
                 else:
                     pos = {"dir": sig["direction"], "entry": o[k], "sl": sig["stop_loss"], "tp": sig["take_profit"],
                            "k0": k, "t_in": t[k], "id": sig["signal_id"]}

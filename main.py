@@ -5,7 +5,7 @@
   python3 main.py backtest SOL     -> backtest de las reglas sobre SOL
   python3 main.py cartera          -> backtest de cartera con órdenes exactas (2023 → hoy)
   python3 main.py paper init|step|report|replay [nombre]  -> paper trading de D_volmom_L28 (sin dinero real)
-  python3 main.py ema20 [v1|v2|retest] -> estudio pre-registrado EMA 20 en 3 minutos (v2: mejoras; retest: EMA20 RETEST CORE)
+  python3 main.py ema20 [v1|v2|retest|retest_plus] -> estudio pre-registrado EMA 20 en 3 minutos (v2: mejoras; retest: EMA20 RETEST CORE)
 Solo análisis. No es asesoría financiera."""
 import json
 import sys
@@ -73,6 +73,15 @@ def main():
         from radar.ema20 import study
         from radar.config import DATA_DIR
         fam = sys.argv[2] if len(sys.argv) > 2 else "v1"
+        if fam == "retest_plus":
+            from radar.ema20 import retest_plus
+            from radar.config import DATA_DIR
+            base = DATA_DIR / "ema20_3m"
+            r = retest_plus.run(base / "velas", base)
+            print(json.dumps({"veredicto": r["veredicto"], "criterios": r["criterios"],
+                              "variante": r["seleccion"]["variante"]}, indent=1, ensure_ascii=False))
+            print("Informe:", base / "informe_retest_plus.md")
+            return
         if fam == "retest":
             from radar.ema20 import retest_study
             from radar.config import DATA_DIR
@@ -85,7 +94,7 @@ def main():
             print("Informe:", base / "informe_retest.md")
             return
         if fam not in ("v1", "v2"):
-            sys.exit("Uso: python3 main.py ema20 [v1|v2|retest]")
+            sys.exit("Uso: python3 main.py ema20 [v1|v2|retest|retest_plus]")
         base = DATA_DIR / "ema20_3m"
         out = base if fam == "v1" else DATA_DIR / "ema20_3m_v2"
         r = study.run(base / "velas", out, family=fam)
