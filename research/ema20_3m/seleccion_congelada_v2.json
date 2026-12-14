@@ -1,0 +1,24 @@
+{
+ "congelada_en_utc": "2026-12-14T01:58:37+00:00",
+ "variante": "retroceso|1h|atr_2_6|atr0.75|eeuu",
+ "parametros": {
+  "entrada": "retroceso",
+  "tendencia": "1h",
+  "salida": "atr_2_6",
+  "atr_min": 0.0075,
+  "sesion": "eeuu",
+  "calentamiento": 3200
+ },
+ "cumple_consistencia": true,
+ "desarrollo": {
+  "variante": "retroceso|1h|atr_2_6|atr0.75|eeuu",
+  "retorno_neto_pct": 4.81,
+  "operaciones": 124,
+  "acierto_pct": 37.1,
+  "factor_beneficio": 1.175,
+  "max_dd_pct": 6.33,
+  "pares_positivos": 4,
+  "ventanas_prueba_positivas": 7,
+  "ventanas": 12
+ }
+}

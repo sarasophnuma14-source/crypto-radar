@@ -1,0 +1,22 @@
+{
+ "congelada_en_utc": "2026-12-14T01:54:52+00:00",
+ "variante": "retroceso|1h|trailing|atr0.25",
+ "parametros": {
+  "entrada": "retroceso",
+  "tendencia": "1h",
+  "salida": "trailing",
+  "atr_min": 0.0025
+ },
+ "cumple_consistencia": false,
+ "desarrollo": {
+  "variante": "retroceso|1h|trailing|atr0.25",
+  "retorno_neto_pct": -91.29,
+  "operaciones": 8131,
+  "acierto_pct": 17.9,
+  "factor_beneficio": 0.465,
+  "max_dd_pct": 91.73,
+  "pares_positivos": 0,
+  "ventanas_prueba_positivas": 0,
+  "ventanas": 12
+ }
+}

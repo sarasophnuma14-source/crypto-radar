@@ -152,6 +152,12 @@ def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, 
     frozen = (eligible or dev_rank)[0]
     frozen_cfg = next(p for p in cfgs if S.cfg_id(p) == frozen["variante"])
     base_id = S.cfg_id(S.BASE)
+    base_dev = next((r for r in dev_rank if r["variante"] == base_id), None)
+    if base_dev is None:           # familia v2: la base no está entre sus variantes; se corre aparte como referencia
+        tb = {s: S.stamp(S.simulate(bars[s], feats[s], S.BASE, S.cost_per_side(s))["trades"], bars[s]) for s in symbols}
+        ps = port_summary(tb)
+        base_dev = {"variante": base_id, **{k: ps[k] for k in ("retorno_neto_pct", "operaciones", "acierto_pct",
+                                                                 "factor_beneficio", "max_dd_pct", "pares_positivos")}}
 
     # ---------------------------------------------------------------- 2. congelación (antes de tocar el holdout)
     sel = {"congelada_en_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -202,7 +208,7 @@ def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, 
            "criterios": checks, "datos": data_info, "pares": symbols,
            "costes_por_lado": {s: S.cost_per_side(s) for s in symbols},
            "walk_forward": wf, "seleccion": sel, "desarrollo_top10": dev_rank[:10],
-           "desarrollo_base": next(r for r in dev_rank if r["variante"] == base_id),
+           "desarrollo_base": base_dev,
            "desarrollo_congelada_escenarios": devscen, "holdout": hold,
            "comprar_y_mantener_pct": {"desarrollo": buy_hold(bars, {s: S.WARMUP for s in symbols}),
                                       "holdout": buy_hold(hb, hk)},
