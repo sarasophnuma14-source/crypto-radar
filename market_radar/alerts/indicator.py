@@ -62,6 +62,23 @@ class IndicatorAlertService:
                           mode="ALERT_ONLY", orders_sent=False, alert=asdict(alert))
         return alert
 
+    def retry_pending(self) -> int:
+        """Reintenta alertas pendientes persistidas, incluso si la señal no vuelve a emitirse."""
+        pending = self.store.signals_with_status(SignalStatus.CLAIMED)
+        delivered = 0
+        for record in pending:
+            result = record.get("result") or {}
+            plan = record.get("plan")
+            if not plan or result.get("notification") != "PENDING":
+                continue
+            try:
+                self._deliver(IndicatorAlert(**plan))
+                delivered += 1
+            except Exception:
+                # El estado queda CLAIMED/PENDING; el siguiente ciclo volverá a intentarlo.
+                continue
+        return delivered
+
     def publish(self, signal: Signal, entry_reference: float) -> Optional[IndicatorAlert]:
         if entry_reference <= 0:
             raise ValueError("entry_reference debe ser positivo")
