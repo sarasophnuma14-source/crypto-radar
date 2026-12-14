@@ -142,32 +142,67 @@ const phase = p => PH[p] || cap(p);
 const manip = (r, l) => `<span class="${r >= 60 ? "neg" : r >= 35 ? "amb" : "muted"}" title="Riesgo de manipulación">${r ?? "—"}${l ? " · " + esc(cap(l)) : ""}</span>`;
 
 /* ---------- Cuenta (modo SaaS) ---------- */
-let AUTH_MODE = "login";
+let AUTH_MODE = "login", RESET_TOKEN = "";
 function showAuth(){ $("#auth").classList.remove("hidden"); $("#app").classList.add("hidden"); }
 function hideAuth(){ $("#auth").classList.add("hidden"); $("#app").classList.remove("hidden"); }
-$("#authSwitch").onclick = () => {
-  AUTH_MODE = AUTH_MODE === "login" ? "register" : "login";
-  const reg = AUTH_MODE === "register";
-  $("#authTitle").textContent = reg ? "Crea tu cuenta" : "Inicia sesión";
-  $("#authBtn").textContent = reg ? "Crear cuenta" : "Entrar";
-  $("#pwHint").classList.toggle("hidden", !reg);
-  $("#authForm").password.autocomplete = reg ? "new-password" : "current-password";
-  $("#authSwitch").textContent = reg ? "¿Ya tienes cuenta? Inicia sesión" : "¿No tienes cuenta? Crear cuenta gratis";
-  $("#authMsg").textContent = "";
+const AUTH_TEXT = {
+  login: ["Inicia sesión", "Entrar", "¿No tienes cuenta? Crear cuenta gratis"],
+  register: ["Crea tu cuenta", "Crear cuenta", "¿Ya tienes cuenta? Inicia sesión"],
+  forgot: ["Recupera tu contraseña", "Enviarme el enlace", "Volver a iniciar sesión"],
+  reset: ["Elige una contraseña nueva", "Guardar contraseña", "Volver a iniciar sesión"],
 };
+function setAuthMode(m){
+  AUTH_MODE = m; const f = $("#authForm"), t = AUTH_TEXT[m];
+  $("#authTitle").textContent = t[0]; $("#authBtn").textContent = t[1]; $("#authSwitch").textContent = t[2];
+  f.email.closest("label").classList.toggle("hidden", m === "reset"); f.email.required = m !== "reset";
+  f.password.closest("label").classList.toggle("hidden", m === "forgot"); f.password.required = m !== "forgot";
+  $("#pwHint").classList.toggle("hidden", !(m === "register" || m === "reset"));
+  f.password.autocomplete = m === "login" ? "current-password" : "new-password";
+  $("#forgotRow").classList.toggle("hidden", m !== "login");
+  $("#authMsg").textContent = "";
+}
+$("#authSwitch").onclick = () => setAuthMode(AUTH_MODE === "login" ? "register" : "login");
+$("#forgotBtn").onclick = () => setAuthMode("forgot");
 $("#authForm").onsubmit = async e => {
   e.preventDefault(); const f = e.target; $("#authMsg").textContent = ""; $("#authBtn").disabled = true;
   try {
+    if (AUTH_MODE === "forgot") {
+      const r = await post("/api/auth/forgot", {email: f.email.value});
+      $("#authMsg").textContent = r.error || r.msg; return;
+    }
+    if (AUTH_MODE === "reset") {
+      const r = await post("/api/auth/reset", {token: RESET_TOKEN, password: f.password.value});
+      f.password.value = "";
+      if (r.error) { $("#authMsg").textContent = r.error; return; }
+      RESET_TOKEN = ""; setAuthMode("login"); $("#authMsg").textContent = r.msg; return;
+    }
     const r = await post("/api/auth/" + AUTH_MODE, {email: f.email.value, password: f.password.value});
     if (r.error) { $("#authMsg").textContent = r.error; return; }
     CSRF = r.csrf; ME = r.user; f.password.value = ""; hideAuth(); applyUser(); refresh(); show(VIEW);
+    if (AUTH_MODE === "register" && ME.mail_enabled && !ME.email_verified) toast("Te enviamos un correo para confirmar tu cuenta");
   } catch (err) { $("#authMsg").textContent = "No se pudo contactar el servidor"; }
   finally { $("#authBtn").disabled = false; }
 };
+$("#resendVerify").onclick = async ev => {
+  const b = ev.currentTarget; b.disabled = true;
+  try { const r = await post("/api/auth/resend_verification"); $("#accMsg").textContent = r.error || r.msg; }
+  catch (e) { $("#accMsg").textContent = "No se pudo contactar el servidor"; }
+  finally { setTimeout(() => b.disabled = false, 5000); }
+};
+/* Enlaces que llegan por correo: ?verificar=… y ?restablecer=…. Se quitan de la barra de direcciones al leerlos. */
+async function emailLinks(){
+  const q = new URLSearchParams(location.search), v = q.get("verificar"), rs = q.get("restablecer");
+  if (!v && !rs) return null;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (rs) { RESET_TOKEN = rs; return "reset"; }
+  try { const r = await post("/api/auth/verify", {token: v}); return r.error ? "!" + r.error : "verified"; }
+  catch (e) { return "!No se pudo confirmar el correo"; }
+}
 function applyUser(){
   const admin = !ACCOUNTS || ME?.is_admin;
   $$(".admin-only").forEach(el => el.classList.toggle("hidden", !admin));
   $$(".user-only").forEach(el => el.classList.toggle("hidden", !ACCOUNTS || !ME));
+  $("#verifyBox").classList.toggle("hidden", !(ME && ME.mail_enabled && !ME.email_verified));
   const pill = $("#planPill"); pill.classList.toggle("hidden", !ME);
   if (ME) pill.textContent = "Plan " + ME.plan_label;
 }
@@ -615,7 +650,11 @@ async function boot(){
     if (st?.sales_url) { const a = $("#salesLink"); a.href = st.sales_url; a.classList.remove("hidden"); }
   } catch (e) {}
   if (ACCOUNTS) {
+    const link = await emailLinks();
+    if (link === "reset") { setAuthMode("reset"); showAuth(); return; }
     try { const me = await api("/api/me"); if (me?.user) { ME = me.user; CSRF = me.csrf; } } catch (e) {}
+    if (link && !ME) { showAuth(); $("#authMsg").textContent = link === "verified" ? "Correo confirmado. Ya puedes iniciar sesión." : link.slice(1); return; }
+    if (link) toast(link === "verified" ? "Correo confirmado" : link.slice(1));
     if (!ME) { showAuth(); return; }
   }
   hideAuth(); applyUser();

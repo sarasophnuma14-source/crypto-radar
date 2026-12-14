@@ -122,6 +122,18 @@ def handle(h, method):
             auth.register(b.get("email"), b.get("password"), ip)
             tok, csrf, usr = auth.login(b.get("email"), b.get("password"), ip, h.headers.get("User-Agent"))
             return h._send_cookie(200, {"user": auth.public(usr), "csrf": csrf}, tok, auth.SESSION_DAYS * 86400)
+        if p == "/api/auth/verify":
+            usr = auth.verify_email(b.get("token"), ip)
+            return h._send(200, {"ok": True, "msg": "Correo confirmado", "email": usr["email"] if usr else None})
+        if p == "/api/auth/forgot":
+            auth.request_password_reset(b.get("email"), ip)
+            return h._send(200, {"ok": True, "msg": "Si hay una cuenta con ese correo, te enviamos un enlace para "
+                                                    "restablecer la contraseña. Revisa también la carpeta de spam."})
+        if p == "/api/auth/reset":
+            auth.reset_password(b.get("token"), b.get("password"), ip)
+            if token:
+                auth.logout(token)
+            return h._send_cookie(200, {"ok": True, "msg": "Contraseña cambiada; ya puedes iniciar sesión"}, "", 0)
         if p == "/api/auth/login":
             tok, csrf, usr = auth.login(b.get("email"), b.get("password"), ip, h.headers.get("User-Agent"))
             if token:
@@ -138,6 +150,9 @@ def handle(h, method):
         if p == "/api/auth/logout_all":
             auth.logout_all(user["id"]); auth.log(user["id"], "logout_all", None, ip)
             return h._send_cookie(200, {"ok": True}, "", 0)
+        if p == "/api/auth/resend_verification":
+            auth.send_verification(user["id"], ip)
+            return h._send(200, {"ok": True, "msg": "Te enviamos un nuevo enlace de confirmación"})
         if p == "/api/auth/password":
             auth.change_password(user["id"], b.get("old"), b.get("new"), ip)
             return h._send_cookie(200, {"ok": True, "msg": "Contraseña cambiada; vuelve a iniciar sesión"}, "", 0)

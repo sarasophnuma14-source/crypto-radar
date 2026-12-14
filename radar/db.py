@@ -1,6 +1,6 @@
 """Base de datos: PostgreSQL si hay DATABASE_URL (producción, p. ej. Neon), SQLite local si no.
 
-Tablas: users, sessions, activity, positions, payments, telegram_links y kv (documentos JSON del sistema:
+Tablas: users, sessions, activity, positions, payments, telegram_links, email_tokens y kv (documentos JSON del sistema:
 último informe, alertas, diario... para que sobrevivan a los reinicios del disco efímero de Render).
 Todas las consultas usan parámetros (nunca se concatena texto del usuario en el SQL).
 """
@@ -43,6 +43,16 @@ SCHEMA = [
         code TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at DOUBLE PRECISION NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS kv (
         name TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at DOUBLE PRECISION NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS email_tokens (
+        token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, purpose TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL,
+        expires_at DOUBLE PRECISION NOT NULL, used_at DOUBLE PRECISION)""",
+    "CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id, purpose)",
+]
+
+# Columnas añadidas después del primer despliegue: se agregan solas a bases ya creadas (sin borrar datos).
+COLUMNS = [
+    ("users", "email_verified", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "plan_notice", "TEXT"),          # último aviso de renovación enviado: "<plan_until>:<etapa>"
 ]
 
 
@@ -78,6 +88,11 @@ def init():
         for stmt in SCHEMA:
             s = stmt if IS_PG else stmt.replace("DOUBLE PRECISION", "REAL").replace("BIGINT", "INTEGER")
             c.execute(s)
+        for table, col, typ in COLUMNS:
+            if IS_PG:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {typ}")
+            elif col not in [r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()]:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
         if not IS_PG:
             c.commit()
         _ready = True

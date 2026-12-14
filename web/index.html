@@ -29,6 +29,7 @@
       <p class="msg" id="authMsg" role="alert"></p>
     </form>
     <p class="note"><button class="linkbtn small" type="button" id="authSwitch">¿No tienes cuenta? Crear cuenta gratis</button></p>
+    <p class="note" id="forgotRow"><button class="linkbtn small" type="button" id="forgotBtn">¿Olvidaste tu contraseña?</button></p>
     <p class="note"><a id="salesLink" href="#" class="hidden">Ver planes y precios</a></p>
     <p class="note fine">Software de análisis, no asesoría financiera. Puedes perder todo lo que inviertas.</p>
   </div>
@@ -189,6 +190,7 @@
         <div class="card user-only hidden" id="account">
           <h3 class="h3">Cuenta</h3>
           <div id="accBox"></div>
+          <p class="note hidden" id="verifyBox">Tu correo todavía no está confirmado. Lo necesitas para pagar un plan y recibir los avisos de renovación. <button class="linkbtn small" type="button" id="resendVerify">Reenviar el enlace</button></p>
           <div id="plansBox"></div>
           <form id="pwForm" class="fgrid" autocomplete="off">
             <label>Contraseña actual<input name="old" type="password" autocomplete="current-password"></label>
