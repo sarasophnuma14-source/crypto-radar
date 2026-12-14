@@ -5,6 +5,7 @@
   python3 main.py backtest SOL     -> backtest de las reglas sobre SOL
   python3 main.py cartera          -> backtest de cartera con órdenes exactas (2023 → hoy)
   python3 main.py paper init|step|report|replay [nombre]  -> paper trading de D_volmom_L28 (sin dinero real)
+  python3 main.py diario           -> estudio pre-registrado de estrategias diarias sin EMA (research/diario)
   python3 main.py ema20 [v1|v2|retest|retest_plus] -> estudio pre-registrado EMA 20 en 3 minutos (v2: mejoras; retest: EMA20 RETEST CORE)
 Solo análisis. No es asesoría financiera."""
 import json
@@ -104,6 +105,14 @@ def main():
                           "holdout": {k: r["holdout"]["congelada_base"][k] for k in
                                       ("retorno_neto_pct", "operaciones", "acierto_pct", "factor_beneficio", "max_dd_pct")}},
                          indent=1, ensure_ascii=False))
+        print("Informe:", out / "informe.md")
+    elif cmd == "diario":
+        from radar.diario import estudio
+        from radar.config import DATA_DIR
+        out = DATA_DIR / "diario"
+        r = estudio.run(out / "velas", out)
+        print(json.dumps({"veredicto": r["veredicto"], "criterios": r["criterios"],
+                          "variante": r["seleccion"]["variante"]}, indent=1, ensure_ascii=False))
         print("Informe:", out / "informe.md")
     elif cmd == "backtest":
         print(json.dumps({k: v for k, v in backtest.run(sys.argv[2]).items() if k not in ("list", "equity")}, indent=1, ensure_ascii=False))
