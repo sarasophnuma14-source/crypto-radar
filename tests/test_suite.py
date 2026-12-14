@@ -1031,6 +1031,75 @@ class T14_Pagos(unittest.TestCase):
         self.assertTrue(billing.nowpayments_signature_ok(body, sig, "ipn"))
         self.assertFalse(billing.nowpayments_signature_ok(body, sig, "otro"))
 
+    # ---- cobro en cripto (NOWPayments)
+    def _js_sig(self, msg, secret="ipn"):
+        return hmac.new(secret.encode(), msg.encode(), hashlib.sha512).hexdigest()
+
+    def test_nowpayments_signature_js_replacer_style(self):
+        # JSON.stringify(params, Object.keys(params).sort()): los objetos internos solo conservan claves de primer nivel
+        body = {"payment_id": 5, "order_id": "X", "payment_status": "finished", "price_amount": 19.0,
+                "fee": {"currency": "usdttrc20", "serviceFee": 0.1}}
+        msg = '{"fee":{},"order_id":"X","payment_id":5,"payment_status":"finished","price_amount":19}'
+        self.assertTrue(billing.nowpayments_signature_ok(body, self._js_sig(msg), "ipn"))
+        self.assertFalse(billing.nowpayments_signature_ok(body, self._js_sig(msg, "otro"), "ipn"))
+
+    def test_nowpayments_signature_recursive_sort_and_unicode(self):
+        body = {"order_description": "Crypto Radar Élite", "payment_id": 7, "fee": {"serviceFee": 1e-07, "currency": "usdt"}}
+        msg = '{"fee":{"currency":"usdt","serviceFee":1e-7},"order_description":"Crypto Radar Élite","payment_id":7}'
+        self.assertTrue(billing.nowpayments_signature_ok(body, self._js_sig(msg).upper(), "ipn"))
+
+    def test_nowpayments_signature_missing_header(self):
+        self.assertFalse(billing.nowpayments_signature_ok({"a": 1}, "", "ipn"))
+        self.assertFalse(billing.nowpayments_signature_ok({"a": 1}, None, "ipn"))
+
+    def _crypto_checkout(self, period="month"):
+        calls = []
+        def fake(url, headers=None, data=None, method=None):
+            calls.append((url, json.loads(data)))
+            return {"invoice_url": "https://nowpayments.io/payment/?iid=1"}
+        old = billing._get_json; billing._get_json = fake
+        try:
+            r = billing.checkout(self.user, "pro", period, "crypto", "https://app.example")
+        finally:
+            billing._get_json = old
+        return r, calls
+
+    def test_crypto_checkout_annual(self):
+        r, calls = self._crypto_checkout("year")
+        url, body = calls[0]
+        self.assertTrue(url.startswith("https://api.nowpayments.io/v1/invoice"))
+        self.assertEqual(body["price_amount"], 190); self.assertEqual(body["order_id"], r["reference"])
+        self.assertEqual(body["ipn_callback_url"], "https://app.example/api/billing/nowpayments/ipn")
+        pay = db.one("SELECT * FROM payments WHERE reference = ?", (r["reference"],))
+        self.assertEqual((pay["period"], pay["amount_cents"], pay["currency"]), ("year", 19000, "USD"))
+
+    def test_crypto_sandbox_switch(self):
+        os.environ["NOWPAYMENTS_API"] = "sandbox"
+        try:
+            r, calls = self._crypto_checkout()
+            self.assertTrue(calls[0][0].startswith("https://api-sandbox.nowpayments.io/v1/"))
+            self.assertTrue(billing.status()["crypto_sandbox"])
+        finally:
+            os.environ.pop("NOWPAYMENTS_API", None)
+        self.assertFalse(billing.status()["crypto_sandbox"]); self.assertEqual(billing.status()["preferred"], "crypto")
+
+    def test_crypto_ipn_grants_year_after_api_check(self):
+        r, _ = self._crypto_checkout("year")
+        body = {"payment_id": 9, "order_id": r["reference"], "payment_status": "finished", "price_amount": 190, "price_currency": "usd"}
+        sig = self._js_sig(billing._js_stringify(body, sorted(body)))
+        real = dict(body)
+        self.assertEqual(billing.nowpayments_ipn(body, sig, fetch=lambda pid: real)[0], 200)
+        u = auth.get_user(self.user["id"])
+        self.assertEqual(auth.effective_plan(u), "pro"); self.assertGreater(u["plan_until"], time.time() + 360 * 86400)
+
+    def test_crypto_ipn_underpaid_rejected(self):
+        r, _ = self._crypto_checkout("year")
+        body = {"payment_id": 9, "order_id": r["reference"], "payment_status": "finished", "price_amount": 190, "price_currency": "usd"}
+        sig = self._js_sig(billing._js_stringify(body, sorted(body)))
+        real = dict(body, price_amount=19)
+        self.assertEqual(billing.nowpayments_ipn(body, sig, fetch=lambda pid: real)[0], 409)
+        self.assertEqual(auth.effective_plan(auth.get_user(self.user["id"])), "free")
+
     def test_admin_grant_requires_admin_and_reason(self):
         with self.assertRaises(auth.AuthError):
             billing.admin_grant({"is_admin": 0, "id": "x"}, self.user["email"], "pro", 30, "cortesía")

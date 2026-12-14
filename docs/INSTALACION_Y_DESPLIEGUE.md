@@ -41,6 +41,7 @@ Sin `DATABASE_URL` usa SQLite en `data/app.db`. Regístrate con el correo de adm
 | `COP_PER_USD` | Para cobrar con Wompi | Tasa para cobrar en pesos el precio en dólares (p. ej. 4100). Sin ella Wompi queda desactivado |
 | `NOWPAYMENTS_API_KEY` | Para cobrar en cripto | Clave de API de NOWPayments |
 | `NOWPAYMENTS_IPN_SECRET` | Para cobrar en cripto | Secreto IPN (firma HMAC-SHA512) |
+| `NOWPAYMENTS_API` | No | `sandbox` para pruebas con la cuenta de pruebas de NOWPayments; vacío = producción. El panel avisa cuando está en modo de prueba |
 | `CRYPTO_RADAR_STORAGE` | No | `db` guarda los informes en la base aunque no haya `DATABASE_URL` |
 | `PUBLIC_URL` | Para enviar correos | Dirección pública del panel, p. ej. `https://crypto-radar.onrender.com`. Los enlaces de los correos se arman solo con ella |
 | `MAIL_FROM` | Para enviar correos | Remitente, p. ej. `Crypto Radar <no-responder@tudominio.com>`. El dominio debe estar verificado en el proveedor |
@@ -68,7 +69,7 @@ confirmación del proveedor**: el webhook se verifica con su firma y además se 
 5. Webhooks:
    - Wompi (panel de comercio → Desarrolladores → URL de eventos): `https://TU-APP.onrender.com/api/billing/wompi/webhook`
    - NOWPayments (Store settings → IPN callback): `https://TU-APP.onrender.com/api/billing/nowpayments/ipn`
-6. Haz un pago de prueba en el sandbox de cada proveedor (`WOMPI_API=https://sandbox.wompi.co/v1` y llaves de prueba)
+6. Haz un pago de prueba en el sandbox de cada proveedor que uses (NOWPayments: `NOWPAYMENTS_API=sandbox` con las claves de la cuenta de pruebas; Wompi: `WOMPI_API=https://sandbox.wompi.co/v1` y llaves de prueba)
    y comprueba en Configuración → Pagos que aparece como verificado y que el plan cambió.
 
 Para volver al modo anterior basta con quitar `CRYPTO_RADAR_ACCOUNTS`.

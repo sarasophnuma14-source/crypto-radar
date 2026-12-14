@@ -583,8 +583,10 @@ async function loadSettings(){
       const b = await api("/api/billing/status");
       const P = b.prices_usd || {}, can = b.wompi || b.crypto;
       $("#plansBox").innerHTML = `<div class="plans">${[["pro", "Pro"], ["elite", "Élite"]].map(([k, l]) => `<div class="card"><h3>${l}</h3><p>US$${P[k + "_month"]}/mes · US$${P[k + "_year"]}/año</p>
-        <div class="row">${b.wompi ? `<button class="btn a" data-buy="${k}" data-per="month" data-prov="wompi">Mensual con tarjeta/PSE</button><button class="btn" data-buy="${k}" data-per="year" data-prov="wompi">Anual</button>` : ""}
-        ${b.crypto ? `<button class="btn" data-buy="${k}" data-per="month" data-prov="crypto">Mensual con USDT</button>` : ""}</div></div>`).join("")}</div>
+        <div class="row">${b.crypto ? `<button class="btn a" data-buy="${k}" data-per="month" data-prov="crypto">Mensual en cripto</button><button class="btn" data-buy="${k}" data-per="year" data-prov="crypto">Anual en cripto</button>` : ""}
+        ${b.wompi ? `<button class="btn${b.crypto ? "" : " a"}" data-buy="${k}" data-per="month" data-prov="wompi">Mensual con tarjeta/PSE</button><button class="btn" data-buy="${k}" data-per="year" data-prov="wompi">Anual con tarjeta/PSE</button>` : ""}</div></div>`).join("")}</div>
+        ${b.crypto ? `<p class="note">Pagas en USDT u otra criptomoneda desde tu billetera o exchange. El plan se activa cuando la red confirma el pago.</p>` : ""}
+        ${b.crypto_sandbox ? `<p class="note">Modo de prueba de NOWPayments: los pagos no son reales. Quita NOWPAYMENTS_API antes de cobrar.</p>` : ""}
         ${can ? "" : `<p class="note">Los pagos aún no están habilitados en este servidor. Ningún plan se activa sin un pago confirmado por el proveedor.</p>`}`;
     } catch (e) {}
     const us = ME.settings || {}, f = $("#userSet");

@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2.2.0 — 2026-12-14 (rama `claude/cobro-cripto`)
+
+### Pagos
+- Cripto (NOWPayments) pasa a ser el medio principal: el panel lo muestra primero, con plan mensual y anual.
+  Wompi sigue en el código y solo aparece si tiene claves.
+- `NOWPAYMENTS_API=sandbox` usa la cuenta de pruebas de NOWPayments; el panel avisa que los pagos no son reales.
+- La firma IPN acepta las dos formas en que NOWPayments documenta el JSON firmado (orden de claves de primer nivel
+  como `JSON.stringify(params, Object.keys(params).sort())`, y orden en todos los niveles), con números y tildes
+  escritos como JavaScript. Sigue exigiendo el secreto IPN y la reconsulta del pago en la API.
+- Web de ventas: medios de pago USDT y otras criptomonedas (ya no promete tarjeta).
+
+### Pruebas
+- 7 pruebas nuevas en T14: firmas IPN en los dos formatos, encabezado vacío, checkout anual en cripto,
+  sandbox, plan anual concedido tras la reconsulta y pago incompleto rechazado.
+
 ## 2.1.0 — 2026-12-14 (rama `claude/correo-renovacion-legal`)
 
 ### Cuentas y correo
