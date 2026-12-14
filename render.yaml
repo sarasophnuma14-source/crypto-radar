@@ -45,6 +45,8 @@ services:
         sync: false
       - key: NOWPAYMENTS_IPN_SECRET
         sync: false
+      - key: NOWPAYMENTS_API
+        sync: false            # "sandbox" solo para pruebas; vacío = producción
       # ---- Correo: confirmación de cuenta, recuperación de contraseña, comprobantes y avisos de renovación ----
       - key: PUBLIC_URL
         sync: false            # p. ej. https://crypto-radar.onrender.com (los enlaces de los correos usan solo esta)

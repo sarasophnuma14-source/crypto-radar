@@ -1,4 +1,4 @@
-"""Pagos: Wompi (tarjeta/PSE/Nequi, en COP) y NOWPayments (USDT y otras cripto, en USD).
+"""Pagos: NOWPayments (USDT y otras cripto, en USD; medio principal) y Wompi (tarjeta/PSE/Nequi, en COP; opcional).
 
 Regla de oro: el plan de pago SOLO se activa cuando el proveedor confirma el pago de forma verificable:
   1. La notificación (webhook) trae una firma válida con el secreto del comercio, Y
@@ -20,7 +20,8 @@ from .data import _context
 PRICES_USD = {("pro", "month"): 19, ("pro", "year"): 190, ("elite", "month"): 39, ("elite", "year"): 390}
 DAYS = {"month": 30, "year": 365}
 WOMPI_API = os.environ.get("WOMPI_API", "https://production.wompi.co/v1")
-NOWP_API = "https://api.nowpayments.io/v1"
+NOWP_API_DEFAULT = "https://api.nowpayments.io/v1"
+NOWP_SANDBOX_API = "https://api-sandbox.nowpayments.io/v1"
 
 
 def _env(k):
@@ -35,8 +36,22 @@ def nowpayments_enabled():
     return all(_env(k) for k in ("NOWPAYMENTS_API_KEY", "NOWPAYMENTS_IPN_SECRET"))
 
 
+def nowp_api():
+    """Producción por defecto. NOWPAYMENTS_API=sandbox (o la URL del sandbox) usa la cuenta de pruebas."""
+    v = _env("NOWPAYMENTS_API")
+    if v.lower() == "sandbox":
+        return NOWP_SANDBOX_API
+    return v.rstrip("/") if v.startswith("https://") else NOWP_API_DEFAULT
+
+
+def preferred_provider():
+    """Medio que el panel muestra primero. Con cripto configurado, cripto va primero."""
+    return "crypto" if nowpayments_enabled() else ("wompi" if wompi_enabled() else None)
+
+
 def status():
-    return {"wompi": wompi_enabled(), "crypto": nowpayments_enabled(),
+    return {"wompi": wompi_enabled(), "crypto": nowpayments_enabled(), "preferred": preferred_provider(),
+            "crypto_sandbox": nowpayments_enabled() and nowp_api() == NOWP_SANDBOX_API,
             "prices_usd": {f"{p}_{per}": v for (p, per), v in PRICES_USD.items()}}
 
 
@@ -81,7 +96,7 @@ def checkout(user, plan, period, provider, base_url):
                            "order_description": f"Crypto Radar {plan} ({period})",
                            "ipn_callback_url": base_url + "/api/billing/nowpayments/ipn",
                            "success_url": base_url + "/?pago=" + ref, "cancel_url": base_url + "/"}).encode()
-        r = _get_json(NOWP_API + "/invoice", {"x-api-key": _env("NOWPAYMENTS_API_KEY"),
+        r = _get_json(nowp_api() + "/invoice", {"x-api-key": _env("NOWPAYMENTS_API_KEY"),
                                                "Content-Type": "application/json"}, body, "POST")
         auth.log(user["id"], "checkout", {"provider": "crypto", "plan": plan, "period": period, "ref": ref})
         return {"url": r["invoice_url"], "reference": ref}
@@ -213,11 +228,58 @@ def wompi_webhook(event, fetch=None):
     return 200, "plan activado"
 
 
+def _js_num(v):
+    """Número como lo escribe JSON.stringify de JavaScript (19.0 -> 19, 1e-07 -> 1e-7)."""
+    if isinstance(v, bool) or not isinstance(v, float):
+        return json.dumps(v)
+    if v != v or v in (float("inf"), float("-inf")):
+        return "null"
+    if v.is_integer() and abs(v) < 1e21:
+        return str(int(v))
+    r = repr(v)
+    if "e" in r:
+        mant, exp = r.split("e")
+        sign = "-" if exp.startswith("-") else "+"
+        r = f"{mant}e{sign}{int(exp.lstrip('+-'))}"
+    return r
+
+
+def _js_stringify(v, keys=None):
+    """JSON compacto al estilo JavaScript. Con `keys` imita JSON.stringify(obj, listaDeClaves): en cada objeto, a
+    cualquier nivel, solo entran esas claves y en ese orden. Sin `keys`, ordena las claves en todos los niveles."""
+    if isinstance(v, dict):
+        order = [k for k in keys if k in v] if keys is not None else sorted(v)
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _js_stringify(v[k], keys) for k in order) + "}"
+    if isinstance(v, list):
+        return "[" + ",".join(_js_stringify(x, keys) for x in v) + "]"
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    return _js_num(v)
+
+
+def _nowp_messages(body_obj):
+    """Textos que NOWPayments puede haber firmado. Su documentación muestra JSON.stringify(params,
+    Object.keys(params).sort()) y otros ejemplos ordenan las claves en todos los niveles; los dos se aceptan.
+    Ninguno debilita la verificación: todos exigen el secreto IPN y además se reconsulta el pago en la API."""
+    top = sorted(body_obj)
+    seen = []
+    for m in (_js_stringify(body_obj, top), _js_stringify(body_obj),
+              json.dumps(body_obj, sort_keys=True, separators=(",", ":"))):
+        if m not in seen:
+            seen.append(m)
+    return seen
+
+
 def nowpayments_signature_ok(body_obj, header_sig, secret):
     try:
-        msg = json.dumps(body_obj, sort_keys=True, separators=(",", ":"))
-        mac = hmac.new(secret.encode(), msg.encode(), hashlib.sha512).hexdigest()
-        return hmac.compare_digest(mac, (header_sig or "").lower())
+        sig = (header_sig or "").strip().lower()
+        if not sig or not secret or not isinstance(body_obj, dict):
+            return False
+        ok = False
+        for msg in _nowp_messages(body_obj):
+            mac = hmac.new(secret.strip().encode(), msg.encode(), hashlib.sha512).hexdigest()
+            ok = hmac.compare_digest(mac, sig) or ok
+        return ok
     except Exception:
         return False
 
@@ -234,7 +296,7 @@ def nowpayments_ipn(body_obj, header_sig, fetch=None):
         db.execute("UPDATE payments SET status = ?, updated_at = ? WHERE reference = ? AND verified = 0",
                    (str(body_obj.get("payment_status"))[:20], time.time(), pay["reference"]))
         return 200, "registrado sin activar"
-    fetch = fetch or (lambda pid: _get_json(f"{NOWP_API}/payment/{urllib.parse.quote(str(pid))}",
+    fetch = fetch or (lambda pid: _get_json(f"{nowp_api()}/payment/{urllib.parse.quote(str(pid))}",
                                             {"x-api-key": _env("NOWPAYMENTS_API_KEY")}))
     try:
         real = fetch(body_obj.get("payment_id"))
