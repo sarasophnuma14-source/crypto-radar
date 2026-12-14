@@ -22,6 +22,23 @@ Comprar y mantener en el holdout: entre −12 % (SOL) y −29 % (XRP).
 - Las mejoras de v2 reducen las pérdidas porque casi no operan, no porque ganen: el walk-forward pierde 15 % y el
   holdout tiene solo 4 operaciones, que no prueban nada.
 
+## EMA20 RETEST — CORE (especificación de la usuaria, mismo día)
+
+Implementada tal cual, sin cambiar parámetros (`radar/ema20/retest.py`, 20 pruebas en `tests/test_ema20_retest.py`,
+pre-registro `PREREGISTRO_RETEST.md` subido antes de correrla). Veredicto: **NO RENTABLE**.
+
+| Periodo (costes base, LONG y SHORT) | Retorno | Operaciones | Acierto | Factor | Caída máx. |
+| --- | --- | --- | --- | --- | --- |
+| Desarrollo 2023-01 a 2026-05 | −99,9 % | 16 426 | 26,0 % | 0,26 | 99,9 % |
+| Reservado 2026-06 a 2026-11 | −66,1 % | 1 993 | 21,6 % | 0,19 | 66,1 % |
+
+Con comisiones de futuros (0,05 %) pierde 50 % en el reservado; solo LONG pierde 43 %. El stop queda a una distancia
+mediana de 0,18 % a 0,21 % del precio, menor que el coste de ida y vuelta (0,24 % a 0,28 %): cada operación paga más de
+1R en costes. Antes de costes el resultado medio es +0,02R en desarrollo y −0,06R en el reservado, es decir, no hay
+ventaja ni siquiera sin comisiones. Informe completo: `informe_retest.md`. El indicador de Pine Script y la prueba de
+paridad no se hicieron: TradingView no se puede compilar desde aquí y la estrategia no tiene ventaja que justifique
+llevarla a alertas.
+
 ## Notas de método
 
 - v2 se diseñó después de ver el desarrollo de v1 y se fijó por escrito (`PREREGISTRO_V2.md`, commit b25d31b) antes de
