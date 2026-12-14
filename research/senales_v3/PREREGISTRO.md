@@ -59,3 +59,12 @@ Los indicadores pueden usar datos anteriores al inicio de cada tramo (calentamie
 
 - No se opera con dinero real ni se conecta ningún exchange.
 - No se publica ninguna promesa de rentabilidad.
+
+## Enmiendas
+
+**2026-12-14, antes de correr nada.** Detalles que el texto dejaba abiertos, fijados sin haber visto resultados:
+- Retornos de apertura a apertura: la posición decidida con el cierre de t gana el retorno de abrir t+1 a abrir t+2. El costo se cobra sobre el cambio de peso.
+- En H1, H2 y H3 cada mitad (BTC y ETH) es 50 % fijo del capital; no se cobra el pequeño rebalanceo diario entre mitades.
+- En H4 los pesos derivan durante la semana y el costo del lunes se cobra sobre la rotación real.
+- Una operación es una entrada a una posición. En H4, cada moneda comprada que no se tenía la semana anterior.
+- El Sharpe nulo del bootstrap se obtiene remuestreando los retornos diarios del holdout centrados en cero; p = proporción de Sharpe nulos ≥ Sharpe observado.
