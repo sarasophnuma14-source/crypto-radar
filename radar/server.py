@@ -20,7 +20,8 @@ from .config import WEB_DIR, ROOT, ACCOUNTS, load_settings, save_settings
 
 COOKIE = "cr_session"
 PUBLIC_GET = ("/", "/index.html", "/healthz", "/api/public/status", "/api/billing/status")
-PUBLIC_POST = ("/api/auth/register", "/api/auth/login", "/api/billing/wompi/webhook", "/api/billing/nowpayments/ipn")
+PUBLIC_POST = ("/api/auth/register", "/api/auth/login", "/api/auth/verify", "/api/auth/forgot", "/api/auth/reset",
+               "/api/billing/wompi/webhook", "/api/billing/nowpayments/ipn")
 
 WATCH_EVERY_S = 15 * 60
 MEME_EVERY_S = 60 * 60   # memecoins: revisar cada hora (la señal sale al cierre diario 00:00 UTC)
@@ -54,11 +55,21 @@ def keepalive():
             pass
 
 
+RENEWAL_EVERY_S = 60 * 60
+
+
 def scheduler():
     last_watch = 0.0
     last_meme = 0.0
+    last_renewal = 0.0
     while True:
         try:
+            if ACCOUNTS and time.time() - last_renewal >= RENEWAL_EVERY_S:
+                last_renewal = time.time()
+                from . import billing
+                n = billing.renewal_reminders()
+                if n:
+                    print(f"Avisos de renovación enviados: {n}", flush=True)
             if time.time() - last_meme >= MEME_EVERY_S and load_settings().get("meme_strategy", True) and not scanner.status["scanning"]:
                 last_meme = time.time()
                 memes.run()

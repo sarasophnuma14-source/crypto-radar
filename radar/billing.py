@@ -14,7 +14,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
-from . import db, auth
+from . import db, auth, mailer
 from .data import _context
 
 PRICES_USD = {("pro", "month"): 19, ("pro", "year"): 190, ("elite", "month"): 39, ("elite", "year"): 390}
@@ -58,6 +58,9 @@ def _new_payment(user_id, provider, plan, period, amount_cents, currency):
 def checkout(user, plan, period, provider, base_url):
     if (plan, period) not in PRICES_USD:
         raise auth.AuthError("Plan o periodo no válido")
+    if mailer.enabled() and not user.get("email_verified") and not user.get("is_admin"):
+        # el recibo y los avisos de renovación llegan al correo: tiene que ser real antes de cobrar
+        raise auth.AuthError("Confirma tu correo antes de pagar; te enviamos un enlace al registrarte", 403)
     usd = PRICES_USD[(plan, period)]
     if provider == "wompi":
         if not wompi_enabled():
@@ -97,7 +100,73 @@ def _grant(pay, raw):
     db.execute("UPDATE users SET plan = ?, plan_until = ? WHERE id = ?", (pay["plan"], until, pay["user_id"]))
     auth.log(pay["user_id"], "plan_granted", {"plan": pay["plan"], "until": until, "ref": pay["reference"],
                                               "provider": pay["provider"]})
+    _send_receipt(pay, until)
     return True
+
+
+PERIOD_LABEL = {"month": "mensual", "year": "anual"}
+
+
+def _date(ts):
+    return time.strftime("%d/%m/%Y", time.gmtime(ts)) + " (UTC)"
+
+
+def _amount_text(cents, currency):
+    v = (cents or 0) / 100
+    return f"${v:,.0f} COP".replace(",", ".") if currency == "COP" else f"{v:,.2f} {currency}"
+
+
+def _send_receipt(pay, until):
+    u = db.one("SELECT email FROM users WHERE id = ?", (pay["user_id"],))
+    if u:
+        mailer.receipt(u["email"], auth.PLANS[pay["plan"]]["label"], PERIOD_LABEL.get(pay["period"], pay["period"]),
+                       _amount_text(pay["amount_cents"], pay["currency"]), pay["reference"], _date(until))
+
+
+# ------------------------------------------------------------------ avisos de renovación
+# El cobro no es automático (ver PENDIENTES.md): se avisa 7 días y 1 día antes de vencer y el día que vence.
+STAGES = (("7d", 7 * 86400), ("1d", 86400), ("expired", 0))
+EXPIRED_GRACE = 3 * 86400      # si el servidor estuvo apagado, el aviso de vencido se envía hasta 3 días después
+
+
+def _stage(plan_until, t):
+    left = plan_until - t
+    if left <= 0:
+        return "expired" if -left <= EXPIRED_GRACE else None
+    if left <= 86400:
+        return "1d"
+    if left <= 7 * 86400:
+        return "7d"
+    return None
+
+
+def renewal_reminders(now=None):
+    """Envía los avisos que falten. Idempotente: guarda en users.plan_notice el último aviso de cada vencimiento.
+    Devuelve cuántos correos salieron."""
+    if not mailer.enabled():
+        return 0
+    t = now or time.time()
+    order = [s for s, _ in STAGES]
+    rows = db.all_("SELECT id, email, plan, plan_until, plan_notice, is_admin, disabled FROM users WHERE plan IN "
+                   "('pro', 'elite') AND plan_until IS NOT NULL AND plan_until > ? AND plan_until < ?",
+                   (t - EXPIRED_GRACE, t + 7 * 86400 + 60))
+    sent = 0
+    for u in rows:
+        if u["disabled"] or u["is_admin"]:
+            continue
+        stage = _stage(u["plan_until"], t)
+        if not stage:
+            continue
+        key_until, _, last = (u["plan_notice"] or "").partition(":")
+        if key_until == str(int(u["plan_until"])) and last in order and order.index(last) >= order.index(stage):
+            continue
+        ok = mailer.renewal_notice(u["email"], auth.PLANS[u["plan"]]["label"], stage, _date(u["plan_until"]),
+                                   mailer.public_url() + "/")
+        if ok:
+            db.execute("UPDATE users SET plan_notice = ? WHERE id = ?", (f"{int(u['plan_until'])}:{stage}", u["id"]))
+            auth.log(u["id"], "renewal_notice", {"stage": stage})
+            sent += 1
+    return sent
 
 
 def wompi_signature_ok(event, secret):

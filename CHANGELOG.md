@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 2.1.0 — 2026-12-14 (rama `claude/correo-renovacion-legal`)
+
+### Cuentas y correo
+- `radar/mailer.py`: envío por la API de Resend o por SMTP. Los enlaces se arman solo con `PUBLIC_URL`, nunca con la
+  cabecera Host, para que nadie pueda robar un enlace de recuperación. Sin configuración, todo sigue como antes.
+- Confirmación de correo con enlace de un solo uso (48 h) y botón para reenviarlo (máx. 3 por hora).
+- Recuperación de contraseña con enlace de un solo uso (1 h): misma respuesta exista o no la cuenta, límites por
+  conexión y por correo, desbloquea la cuenta y cierra todas las sesiones al cambiarla.
+- Con correo configurado, el administrador recibe sus permisos solo después de confirmar el correo.
+- Para pagar un plan hay que tener el correo confirmado (cuando el correo está configurado).
+- Base de datos: tabla `email_tokens` (solo el SHA-256 de cada enlace) y columnas `email_verified` y `plan_notice`,
+  que se agregan solas a bases ya creadas.
+
+### Pagos
+- Comprobante por correo al confirmarse un pago (aclara que no es factura electrónica).
+- Avisos de renovación 7 días y 1 día antes de vencer y el día que vence, una sola vez por vencimiento.
+
+### Legal
+- Borradores sin publicar en `docs/legal/`: términos y condiciones, política de datos y lista de lo que falta revisar.
+
+### Pruebas
+- 21 pruebas nuevas (T18): verificación, recuperación, enlace con Host falso, enlaces vencidos o reusados,
+  límites, admin, pago con correo sin confirmar, comprobante, avisos, migración de una base vieja, Resend y SMTP.
+
 ## 2.0.0 — 2026-11-15 (rama `claude/project-thread-i8udp5`)
 
 Respaldo de la versión anterior: rama `main` (commit 34f6898) y etiqueta local `backup-pre-2.0`.

@@ -45,6 +45,13 @@ services:
         sync: false
       - key: NOWPAYMENTS_IPN_SECRET
         sync: false
+      # ---- Correo: confirmación de cuenta, recuperación de contraseña, comprobantes y avisos de renovación ----
+      - key: PUBLIC_URL
+        sync: false            # p. ej. https://crypto-radar.onrender.com (los enlaces de los correos usan solo esta)
+      - key: MAIL_FROM
+        sync: false            # p. ej. Crypto Radar <no-responder@tudominio.com>
+      - key: RESEND_API_KEY
+        sync: false            # recomendado en Render; o bien SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASSWORD
 
   # Web de ventas: sitio estático gratis (no se duerme ni consume las 750 h del plan gratis).
   - type: web

@@ -1085,6 +1085,299 @@ class T16_Interfaz(unittest.TestCase):
         self.assertNotRegex(js, r"retorno[^\n]{0,40}\d{2,}\s*%")
 
 
+# ================================================================== 18. Correo: verificación, recuperación y avisos
+class T18_Correo(unittest.TestCase):
+    ENV = {"MAIL_FROM": "Crypto Radar <no-responder@example.com>", "PUBLIC_URL": "https://radar.example.com",
+           "WOMPI_PUBLIC_KEY": "pub_test", "WOMPI_INTEGRITY_SECRET": "integ", "WOMPI_EVENTS_SECRET": "evsecret",
+           "COP_PER_USD": "4000"}
+    PW = "clave muy segura 123"
+
+    @classmethod
+    def setUpClass(cls):
+        from radar import server
+        from http.server import ThreadingHTTPServer
+        server.ACCOUNTS = True
+        db.init()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        from radar import server
+        cls.httpd.shutdown(); server.ACCOUNTS = False
+
+    def setUp(self):
+        from radar import mailer
+        self._old = {k: os.environ.get(k) for k in self.ENV}; os.environ.update(self.ENV)
+        self.outbox = []
+        mailer._sender = lambda to, subject, text: self.outbox.append({"to": to, "subject": subject, "text": text})
+        auth._rate.clear()
+
+    def tearDown(self):
+        from radar import mailer
+        mailer._sender = None
+        for k, v in self._old.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+
+    # -- utilidades
+    def client(self):
+        return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def call(self, op, path, body=None, headers=None):
+        h = {"Content-Type": "application/json", "Origin": self.base}; h.update(headers or {})
+        data_ = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data_, headers=h, method="POST" if data_ is not None else "GET")
+        try:
+            r = op.open(req); return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def email(self):
+        return f"m{random.randint(0, 10**9)}@example.com"
+
+    def token_from(self, mail, param):
+        m = re.search(r"\?" + param + r"=([A-Za-z0-9_\-]+)", mail["text"])
+        self.assertIsNotNone(m, mail["text"]); return m.group(1)
+
+    def signup(self, email=None):
+        op = self.client(); email = email or self.email()
+        st, r = self.call(op, "/api/auth/register", {"email": email, "password": self.PW})
+        self.assertEqual(st, 200, r)
+        return op, r["csrf"], email, r["user"]
+
+    # -- verificación
+    def test_register_sends_verification_with_public_url(self):
+        op, csrf, email, user = self.signup()
+        self.assertFalse(user["email_verified"]); self.assertTrue(user["mail_enabled"])
+        self.assertEqual(len(self.outbox), 1); self.assertEqual(self.outbox[0]["to"], email)
+        self.assertIn("https://radar.example.com/?verificar=", self.outbox[0]["text"])
+
+    def test_link_ignores_spoofed_host_header(self):
+        op, csrf, email, _ = self.signup(); self.outbox.clear()
+        st, _ = self.call(self.client(), "/api/auth/forgot", {"email": email},
+                          {"Host": "evil.example", "X-Forwarded-Host": "evil.example", "Origin": "http://evil.example"})
+        self.assertEqual(st, 200)
+        self.assertEqual(len(self.outbox), 1)
+        self.assertIn("https://radar.example.com/?restablecer=", self.outbox[0]["text"])
+        self.assertNotIn("evil.example", self.outbox[0]["text"])
+
+    def test_verify_marks_verified_and_is_single_use(self):
+        op, csrf, email, _ = self.signup()
+        tok = self.token_from(self.outbox[-1], "verificar")
+        st, r = self.call(self.client(), "/api/auth/verify", {"token": tok})
+        self.assertEqual(st, 200, r)
+        self.assertTrue(self.call(op, "/api/me")[1]["user"]["email_verified"])
+        self.assertEqual(self.call(self.client(), "/api/auth/verify", {"token": tok})[0], 400)
+
+    def test_tokens_stored_hashed(self):
+        op, csrf, email, _ = self.signup()
+        tok = self.token_from(self.outbox[-1], "verificar")
+        self.assertIsNone(db.one("SELECT token_hash FROM email_tokens WHERE token_hash = ?", (tok,)))
+        self.assertIsNotNone(db.one("SELECT token_hash FROM email_tokens WHERE token_hash = ?",
+                                    (hashlib.sha256(tok.encode()).hexdigest(),)))
+
+    def test_expired_token_rejected(self):
+        op, csrf, email, _ = self.signup()
+        tok = self.token_from(self.outbox[-1], "verificar")
+        db.execute("UPDATE email_tokens SET expires_at = ? WHERE token_hash = ?",
+                   (time.time() - 1, hashlib.sha256(tok.encode()).hexdigest()))
+        st, r = self.call(self.client(), "/api/auth/verify", {"token": tok})
+        self.assertEqual(st, 400); self.assertIn("venció", r["error"])
+
+    def test_resend_invalidates_previous_link(self):
+        op, csrf, email, _ = self.signup()
+        first = self.token_from(self.outbox[-1], "verificar")
+        st, r = self.call(op, "/api/auth/resend_verification", {}, {"X-CSRF-Token": csrf})
+        self.assertEqual(st, 200, r)
+        second = self.token_from(self.outbox[-1], "verificar")
+        self.assertEqual(self.call(self.client(), "/api/auth/verify", {"token": first})[0], 400)
+        self.assertEqual(self.call(self.client(), "/api/auth/verify", {"token": second})[0], 200)
+
+    def test_resend_rate_limited(self):
+        op, csrf, email, _ = self.signup()
+        codes = [self.call(op, "/api/auth/resend_verification", {}, {"X-CSRF-Token": csrf})[0] for _ in range(4)]
+        self.assertEqual(codes[:3], [200, 200, 200]); self.assertEqual(codes[3], 429)
+
+    def test_admin_only_after_verification_when_mail_enabled(self):
+        db.execute("DELETE FROM users WHERE email = ?", ("admin@example.com",))
+        op, csrf, email, user = self.signup("admin@example.com")
+        self.assertFalse(user["is_admin"])
+        tok = self.token_from(self.outbox[-1], "verificar")
+        self.call(self.client(), "/api/auth/verify", {"token": tok})
+        self.assertTrue(self.call(op, "/api/me")[1]["user"]["is_admin"])
+
+    # -- recuperación de contraseña
+    def test_forgot_same_answer_for_unknown_email(self):
+        op, csrf, email, _ = self.signup(); self.outbox.clear()
+        a = self.call(self.client(), "/api/auth/forgot", {"email": email})
+        b = self.call(self.client(), "/api/auth/forgot", {"email": "no-existe-" + email})
+        self.assertEqual(a, b); self.assertEqual(len(self.outbox), 1)
+
+    def test_reset_flow(self):
+        op, csrf, email, _ = self.signup(); self.outbox.clear()
+        self.call(self.client(), "/api/auth/forgot", {"email": email})
+        tok = self.token_from(self.outbox[-1], "restablecer")
+        # una contraseña débil no gasta el enlace
+        self.assertEqual(self.call(self.client(), "/api/auth/reset", {"token": tok, "password": "123"})[0], 400)
+        st, r = self.call(self.client(), "/api/auth/reset", {"token": tok, "password": "otra clave muy segura 456"})
+        self.assertEqual(st, 200, r)
+        self.assertEqual(self.call(op, "/api/me")[0], 401)                       # sesiones anteriores cerradas
+        self.assertEqual(self.call(self.client(), "/api/auth/login", {"email": email, "password": self.PW})[0], 401)
+        self.assertEqual(self.call(self.client(), "/api/auth/login",
+                                   {"email": email, "password": "otra clave muy segura 456"})[0], 200)
+        self.assertEqual(self.call(self.client(), "/api/auth/reset",
+                                   {"token": tok, "password": "tercera clave segura 789"})[0], 400)   # un solo uso
+        self.assertTrue(auth.get_user(db.one("SELECT id FROM users WHERE email = ?", (email,))["id"])["email_verified"])
+
+    def test_reset_unlocks_locked_account(self):
+        op, csrf, email, _ = self.signup()
+        bad = self.client()
+        for _ in range(5):
+            self.call(bad, "/api/auth/login", {"email": email, "password": "incorrecta 12345"})
+        self.outbox.clear(); auth._rate.clear()
+        self.call(self.client(), "/api/auth/forgot", {"email": email})
+        tok = self.token_from(self.outbox[-1], "restablecer")
+        self.call(self.client(), "/api/auth/reset", {"token": tok, "password": "otra clave muy segura 456"})
+        self.assertEqual(self.call(self.client(), "/api/auth/login",
+                                   {"email": email, "password": "otra clave muy segura 456"})[0], 200)
+
+    def test_garbage_token_rejected(self):
+        for t in ("", "x", "a" * 500, None, 5):
+            self.assertEqual(self.call(self.client(), "/api/auth/reset", {"token": t, "password": "otra clave muy segura 456"})[0], 400)
+
+    def test_forgot_disabled_without_mail(self):
+        os.environ.pop("MAIL_FROM")
+        self.assertEqual(self.call(self.client(), "/api/auth/forgot", {"email": "a@example.com"})[0], 503)
+
+    # -- pagos, recibos y avisos
+    def test_checkout_requires_verified_email(self):
+        op, csrf, email, _ = self.signup()
+        body = {"plan": "pro", "period": "month", "provider": "wompi"}
+        st, r = self.call(op, "/api/billing/checkout", body, {"X-CSRF-Token": csrf})
+        self.assertEqual(st, 403); self.assertIn("Confirma tu correo", r["error"])
+        self.call(self.client(), "/api/auth/verify", {"token": self.token_from(self.outbox[-1], "verificar")})
+        self.assertEqual(self.call(op, "/api/billing/checkout", body, {"X-CSRF-Token": csrf})[0], 200)
+
+    def _paid_user(self, days_left, plan="pro"):
+        u = auth.register(self.email(), self.PW)
+        db.execute("UPDATE users SET plan = ?, plan_until = ?, email_verified = 1 WHERE id = ?",
+                   (plan, time.time() + days_left * 86400, u["id"]))
+        self.outbox.clear()
+        return u
+
+    def test_receipt_on_verified_payment(self):
+        u = self._paid_user(0, "free"); db.execute("UPDATE users SET plan = 'free', plan_until = NULL WHERE id = ?", (u["id"],))
+        user = auth.get_user(u["id"])
+        r = billing.checkout(user, "pro", "month", "wompi", "https://app.example")
+        pay = db.one("SELECT * FROM payments WHERE reference = ?", (r["reference"],))
+        self.assertTrue(billing._grant(pay, {}))
+        self.assertEqual(len(self.outbox), 1)
+        m = self.outbox[0]
+        self.assertIn("Pago confirmado", m["subject"]); self.assertIn(pay["reference"], m["text"])
+        self.assertIn("76.000 COP", m["text"]); self.assertIn("no una factura electrónica", m["text"])
+
+    def test_renewal_stages_and_idempotence(self):
+        u = self._paid_user(6.5)
+        until = auth.get_user(u["id"])["plan_until"]; t0 = until - 6.5 * 86400
+        mine = lambda: [m for m in self.outbox if m["to"] == u["email"]]
+        billing.renewal_reminders(now=t0)
+        self.assertEqual(len(mine()), 1); self.assertIn("en 7 días", mine()[0]["subject"])
+        billing.renewal_reminders(now=t0 + 3600)
+        self.assertEqual(len(mine()), 1)                                          # no repite
+        billing.renewal_reminders(now=until - 3600)
+        self.assertEqual(len(mine()), 2); self.assertIn("mañana", mine()[1]["subject"])
+        billing.renewal_reminders(now=until + 60)
+        self.assertEqual(len(mine()), 3); self.assertIn("venció", mine()[2]["subject"])
+        billing.renewal_reminders(now=until + 120)
+        self.assertEqual(len(mine()), 3)
+        billing.renewal_reminders(now=until + 4 * 86400)                          # pasado el margen: nada
+        self.assertEqual(len(mine()), 3)
+
+    def test_renewal_resets_after_new_payment(self):
+        u = self._paid_user(0.5)
+        until = auth.get_user(u["id"])["plan_until"]
+        billing.renewal_reminders(now=until - 3600)
+        n = len([m for m in self.outbox if m["to"] == u["email"]])
+        db.execute("UPDATE users SET plan_until = ? WHERE id = ?", (until + 30 * 86400, u["id"]))   # renovó
+        billing.renewal_reminders(now=until - 3500)
+        self.assertEqual(len([m for m in self.outbox if m["to"] == u["email"]]), n)
+        billing.renewal_reminders(now=until + 29.5 * 86400)
+        self.assertEqual(len([m for m in self.outbox if m["to"] == u["email"]]), n + 1)
+
+    def test_no_reminders_far_from_expiry_or_without_mail(self):
+        u = self._paid_user(20)
+        until = auth.get_user(u["id"])["plan_until"]
+        billing.renewal_reminders(now=until - 20 * 86400)
+        self.assertFalse([m for m in self.outbox if m["to"] == u["email"]])
+        os.environ.pop("PUBLIC_URL")
+        self.assertEqual(billing.renewal_reminders(now=until - 3600), 0)
+
+    def test_resend_and_smtp_transports(self):
+        from radar import mailer
+        from unittest import mock
+        mailer._sender = None
+        os.environ["RESEND_API_KEY"] = "re_test"
+        try:
+            seen = {}
+            class R:
+                def __enter__(s): return s
+                def __exit__(s, *a): return False
+                def read(s): return b"{}"
+            def fake_open(req, timeout=0):
+                seen["url"] = req.full_url; seen["auth"] = req.get_header("Authorization"); seen["body"] = json.loads(req.data)
+                return R()
+            with mock.patch("urllib.request.urlopen", fake_open):
+                self.assertTrue(mailer.send("a@example.com", "Asunto", "Texto"))
+            self.assertEqual(seen["url"], "https://api.resend.com/emails"); self.assertEqual(seen["auth"], "Bearer re_test")
+            self.assertEqual(seen["body"]["to"], ["a@example.com"])
+        finally:
+            os.environ.pop("RESEND_API_KEY", None)
+        os.environ.update({"SMTP_HOST": "smtp.example.com", "SMTP_PORT": "587", "SMTP_USER": "u", "SMTP_PASSWORD": "p"})
+        try:
+            calls = []
+            class S:
+                def __init__(s, host, port, timeout=0): calls.append(("connect", host, port))
+                def starttls(s, context=None): calls.append(("starttls",))
+                def login(s, u, p): calls.append(("login", u))
+                def send_message(s, m): calls.append(("send", m["To"], m["Subject"]))
+                def quit(s): calls.append(("quit",))
+            with mock.patch("smtplib.SMTP", S):
+                self.assertTrue(mailer.send("b@example.com", "Hola", "Texto"))
+            self.assertEqual([c[0] for c in calls], ["connect", "starttls", "login", "send", "quit"])
+            self.assertEqual(calls[3][1], "b@example.com")
+        finally:
+            for k in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD"):
+                os.environ.pop(k, None)
+
+    def test_provider_failure_does_not_break_registration(self):
+        from radar import mailer
+        def boom(*a): raise OSError("proveedor caído")
+        mailer._sender = boom
+        op, csrf, email, user = self.signup()
+        self.assertFalse(user["email_verified"])
+
+    def test_migration_adds_columns_to_old_database(self):
+        code = r"""
+import os, sys, sqlite3, tempfile
+home = tempfile.mkdtemp(); os.environ["CRYPTO_RADAR_HOME"] = home
+os.makedirs(os.path.join(home, "data"), exist_ok=True)
+c = sqlite3.connect(os.path.join(home, "data", "app.db"))
+c.execute("CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pw_hash TEXT NOT NULL, created_at REAL NOT NULL, plan TEXT NOT NULL DEFAULT 'free', plan_until REAL, is_admin INTEGER NOT NULL DEFAULT 0, telegram_chat_id TEXT, settings TEXT NOT NULL DEFAULT '{}', disabled INTEGER NOT NULL DEFAULT 0, failed_logins INTEGER NOT NULL DEFAULT 0, locked_until REAL)")
+c.execute("INSERT INTO users(id, email, pw_hash, created_at) VALUES ('u1', 'viejo@example.com', 'x', 1)"); c.commit(); c.close()
+sys.path.insert(0, sys.argv[1])
+from radar import db, auth
+db.init()
+u = auth.get_user("u1")
+assert u["email"] == "viejo@example.com" and u["email_verified"] == 0, u
+print("MIG_OK")
+"""
+        env = dict(os.environ); env.pop("DATABASE_URL", None)
+        r = subprocess.run([sys.executable, "-c", code, str(ROOT)], capture_output=True, text=True, env=env, timeout=60)
+        self.assertIn("MIG_OK", r.stdout, r.stderr[-2000:])
+
+
 # ================================================================== 17. PostgreSQL (opcional, real)
 @unittest.skipUnless(os.environ.get("TEST_DATABASE_URL"), "TEST_DATABASE_URL no definido")
 class T17_Postgres(unittest.TestCase):
@@ -1095,7 +1388,7 @@ os.environ["CRYPTO_RADAR_HOME"] = tempfile.mkdtemp()
 sys.path.insert(0, sys.argv[1])
 from radar import db, auth, storage, multiuser
 assert db.IS_PG
-for t in ("users", "sessions", "activity", "positions", "payments", "telegram_links", "kv"):
+for t in ("users", "sessions", "activity", "positions", "payments", "telegram_links", "kv", "email_tokens"):
     db.execute(f"DROP TABLE IF EXISTS {t}")
 db._ready = False; db.init()
 u = auth.register("pg@example.com", "clave muy segura 123")
