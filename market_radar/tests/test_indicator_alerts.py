@@ -53,6 +53,22 @@ class IndicatorAlertTests(unittest.TestCase):
         self.assertEqual(store.get_signal(alert.signal_id)["status"].value, "ALERTED")
         store.close()
 
+    def test_retry_pending_delivers_without_duplicate_signal_callback(self):
+        store = AuditStore()
+        attempts = []
+        def flaky(alert):
+            attempts.append(alert.signal_id)
+            if len(attempts) == 1:
+                raise TimeoutError("simulated Telegram timeout")
+        service = IndicatorAlertService(store, flaky)
+        with self.assertRaises(TimeoutError):
+            service.publish(signal(), 100.0)
+        self.assertEqual(service.retry_pending(), 1)
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(store.get_signal(signal().signal_id)["status"].value, "ALERTED")
+        self.assertEqual(service.retry_pending(), 0)
+        store.close()
+
     def test_wrong_side_stop_is_rejected(self):
         store = AuditStore()
         sent = []
