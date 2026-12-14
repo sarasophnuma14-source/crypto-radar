@@ -29,15 +29,32 @@ def cost_per_side(sym, scen="base"):
     return FEE[scen] + (slip * 2 if scen == "estres" else slip)
 
 
-def configs():
+# Familia v2 (research/ema20_3m/PREREGISTRO_V2.md): se diseñó después de ver que las 48 de v1 no tienen ventaja bruta
+# en desarrollo. Busca operaciones menos frecuentes y más largas, donde el movimiento esperado pueda cubrir los costes.
+V2_ENTRIES = ("cruce", "retroceso")
+V2_TRENDS = ("1h", "4h")
+V2_EXITS = ("ema1h", "tiempo_80", "atr_2_6")
+V2_MIN_ATR = (0.005, 0.0075)
+V2_SESSIONS = ("todas", "eeuu")
+V2_WARMUP = 3200         # la EMA 1600 (≈ EMA 20 de 4 horas) necesita más velas para asentarse
+SESSION_UTC = {"eeuu": (13, 21)}   # horas UTC [inicio, fin) en que se permite entrar
+
+
+def configs(family="v1"):
     out = []
+    if family == "v2":
+        for e, t, x, a, ses in itertools.product(V2_ENTRIES, V2_TRENDS, V2_EXITS, V2_MIN_ATR, V2_SESSIONS):
+            out.append({"entrada": e, "tendencia": t, "salida": x, "atr_min": a, "sesion": ses,
+                        "calentamiento": V2_WARMUP})
+        return out
     for e, t, x, a in itertools.product(ENTRIES, TRENDS, EXITS, MIN_ATR):
         out.append({"entrada": e, "tendencia": t, "salida": x, "atr_min": a})
     return out
 
 
 def cfg_id(p):
-    return f"{p['entrada']}|{p['tendencia']}|{p['salida']}|atr{p['atr_min'] * 100:.2f}"
+    cid = f"{p['entrada']}|{p['tendencia']}|{p['salida']}|atr{p['atr_min'] * 100:.2f}"
+    return cid + f"|{p['sesion']}" if "sesion" in p else cid
 
 
 # ------------------------------------------------------------------ indicadores
@@ -67,9 +84,9 @@ def features(b):
     """Series que usan todas las variantes. Cada valor en k solo usa velas hasta k."""
     o, h, l, c = b["o"], b["h"], b["l"], b["c"]
     n = len(c)
-    e20, e50, e200, e400 = ema(c, 20), ema(c, 50), ema(c, 200), ema(c, 400)
+    e20, e50, e200, e400, e1600 = ema(c, 20), ema(c, 50), ema(c, 200), ema(c, 400), ema(c, 1600)
     a = atr(h, l, c)
-    F = {"e20": e20, "atr": a}
+    F = {"e20": e20, "atr": a, "_c": c}
     F["ent_cruce"] = [False] + [c[k] > e20[k] and c[k - 1] <= e20[k - 1] for k in range(1, n)]
     F["ent_retroceso"] = [False] * 5 + [
         e20[k] > e50[k] and e20[k] > e20[k - 5] and l[k] <= e20[k] + 0.25 * a[k] and c[k] > e20[k] and c[k] > o[k]
@@ -77,10 +94,33 @@ def features(b):
     F["tr_ninguno"] = [True] * n
     F["tr_ema200"] = [c[k] > e200[k] for k in range(n)]
     F["tr_1h"] = [False] * 20 + [c[k] > e400[k] and e400[k] > e400[k - 20] for k in range(20, n)]
+    F["tr_4h"] = [False] * 80 + [c[k] > e1600[k] and e1600[k] > e1600[k - 80] for k in range(80, n)]
     F["vol_ok"] = [c[k] > 0 and a[k] / c[k] >= 0.0025 for k in range(n)]
     F["ex_cruce"] = [c[k] < e20[k] for k in range(n)]
     F["ex_trailing"] = [c[k] < e20[k] - 0.5 * a[k] for k in range(n)]
+    F["ex_ema1h"] = [c[k] < e400[k] for k in range(n)]
+    hours = [(ti // 3_600_000) % 24 for ti in b["t"]]
+    for name, (h0, h1) in SESSION_UTC.items():
+        F["ses_" + name] = [h0 <= hr < h1 for hr in hours]
     return F
+
+
+def vol_filter(F, thr):
+    """Filtro ATR(14)/precio >= thr. 0,25 % ya viene en features (v1); otros umbrales se calculan una vez y se guardan."""
+    if thr == 0.0025:
+        return F["vol_ok"]
+    key = f"vol_{thr}"
+    if key not in F:
+        a, c = F["atr"], F["_c"]
+        F[key] = [c[k] > 0 and a[k] / c[k] >= thr for k in range(len(c))]
+    return F[key]
+
+
+# salida -> (stop inicial en ATR, objetivo en ATR, máximo de velas, serie de salida por señal)
+EXIT_RULES = {"cruce": (None, None, None, "ex_cruce"), "trailing": (1.5, None, None, "ex_trailing"),
+              "atr_1_2": (1.0, 2.0, ATR_MAX_BARS, None), "atr_1.5_3": (1.5, 3.0, ATR_MAX_BARS, None),
+              "ema1h": (2.0, None, None, "ex_ema1h"), "tiempo_80": (2.0, None, 80, None),
+              "atr_2_6": (2.0, 6.0, 240, None)}
 
 
 # ------------------------------------------------------------------ simulador
@@ -89,13 +129,12 @@ def simulate(b, F, p, cost, start=WARMUP):
     o, h, l, c, t = b["o"], b["h"], b["l"], b["c"], b["t"]
     n = len(c)
     ENT = F["ent_" + p["entrada"]]; TR = F["tr_" + p["tendencia"]]
-    VOL = F["vol_ok"] if p["atr_min"] > 0 else None
+    VOL = vol_filter(F, p["atr_min"]) if p["atr_min"] > 0 else None
+    SES = F["ses_" + p["sesion"]] if p.get("sesion", "todas") != "todas" else None
     A = F["atr"]
-    x = p["salida"]
-    EXS = F["ex_cruce"] if x == "cruce" else F["ex_trailing"] if x == "trailing" else None
-    stop_k, tgt_k = {"cruce": (None, None), "trailing": (1.5, None), "atr_1_2": (1.0, 2.0),
-                     "atr_1.5_3": (1.5, 3.0)}[x]
-    max_bars = ATR_MAX_BARS if x.startswith("atr") else None
+    stop_k, tgt_k, max_bars, ex_key = EXIT_RULES[p["salida"]]
+    EXS = F[ex_key] if ex_key else None
+    start = max(start, p.get("calentamiento", 0))
 
     trades = []
     eq, peak, mdd, in_bars = 1.0, 1.0, 0.0, 0
@@ -129,7 +168,7 @@ def simulate(b, F, p, cost, start=WARMUP):
                 if (EXS is not None and EXS[k]) or (max_bars and held >= max_bars):
                     pend = "sell"
         if pos is None and pend is None and k + 1 < n:
-            if ENT[k] and TR[k] and (VOL is None or VOL[k]):
+            if ENT[k] and TR[k] and (VOL is None or VOL[k]) and (SES is None or SES[k]):
                 pend = "buy"
         peak = max(peak, eq); mdd = max(mdd, 1 - eq / peak)
     if pos is not None:                       # cierre forzado al final de los datos

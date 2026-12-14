@@ -93,7 +93,7 @@ def buy_hold(bars, start_k):
 
 
 def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, holdout=HOLDOUT,
-        train_m=TRAIN_M, test_m=TEST_M, min_trades=MIN_TRADES_TRAIN):
+        train_m=TRAIN_M, test_m=TEST_M, min_trades=MIN_TRADES_TRAIN, family="v1"):
     t0 = time.time()
     cache_dir, out_dir = Path(cache_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,8 @@ def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, 
         D.download(symbols, dev[0], holdout[1], cache_dir, log)
 
     # ---------------------------------------------------------------- 1. desarrollo
-    log(f"Fase 1: desarrollo ({dev[0]} a {dev[1]}), 48 variantes…")
+    cfgs = S.configs(family)
+    log(f"Fase 1: desarrollo ({dev[0]} a {dev[1]}), familia {family}, {len(cfgs)} variantes…")
     bars, feats = {}, {}
     for s in symbols:
         b = D.load(s, dev[0], dev[1], cache_dir)
@@ -110,7 +111,6 @@ def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, 
             raise RuntimeError(f"{s}: faltan velas en el periodo de desarrollo ({len(b['c'])})")
         bars[s], feats[s] = b, S.features(b)
     data_info = {s: {"velas": len(b["c"]), "huecos": b["gaps"]} for s, b in bars.items()}
-    cfgs = S.configs()
     res = {}                       # id -> {sym: trades}
     for i, p in enumerate(cfgs):
         cid = S.cfg_id(p)
@@ -196,7 +196,8 @@ def run(cache_dir, out_dir, symbols=SYMBOLS, download=True, log=print, dev=DEV, 
         "consistente_en_walk_forward": bool(eligible),
     }
     verdict = "RENTABLE" if all(checks.values()) else "NO RENTABLE"
-    out = {"generado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "veredicto": verdict,
+    out = {"generado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "familia": family,
+           "veredicto": verdict,
            "periodos": {"desarrollo": list(dev), "holdout": list(holdout)},
            "criterios": checks, "datos": data_info, "pares": symbols,
            "costes_por_lado": {s: S.cost_per_side(s) for s in symbols},
@@ -217,8 +218,10 @@ def _f(v, suf=""):
 
 
 def report_md(r):
-    L = [f"# Estrategia EMA 20 en 3 minutos: resultados", "",
-         f"Generado {r['generado_utc']} · pares {', '.join(r['pares'])} · pre-registro `research/ema20_3m/PREREGISTRO.md`", "",
+    v2 = r.get("familia") == "v2"
+    L = [f"# Estrategia EMA 20 en 3 minutos: resultados" + (" (familia v2, mejoras)" if v2 else ""), "",
+         f"Generado {r['generado_utc']} · pares {', '.join(r['pares'])} · pre-registro "
+         f"`research/ema20_3m/{'PREREGISTRO_V2.md' if v2 else 'PREREGISTRO.md'}`", "",
          f"## Veredicto: **{r['veredicto']}**", ""]
     for k, v in r["criterios"].items():
         L.append(f"- {'✅' if v else '❌'} {k.replace('_', ' ')}")

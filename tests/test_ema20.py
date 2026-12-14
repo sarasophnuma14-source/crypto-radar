@@ -116,6 +116,27 @@ class T(unittest.TestCase):
             self.assertEqual(len(r["walk_forward"]["ventanas"]), 2)
             json.dumps(r)
 
+    def test_v2_configs(self):
+        cs = S.configs("v2")
+        self.assertEqual(len(cs), 48)
+        self.assertEqual(len({S.cfg_id(p) for p in cs}), 48)
+        self.assertTrue(all(p["calentamiento"] == S.V2_WARMUP for p in cs))
+
+    def test_v2_session_and_time_exit(self):
+        b = walk(12000, seed=7, vol=0.004)
+        F = S.features(b)
+        p = {"entrada": "cruce", "tendencia": "1h", "salida": "tiempo_80", "atr_min": 0.005, "sesion": "eeuu",
+             "calentamiento": S.V2_WARMUP}
+        r = S.simulate(b, F, p, 0.0)
+        self.assertTrue(r["trades"])
+        for tr in r["trades"]:
+            k = tr["k_in"]
+            self.assertGreaterEqual(k, S.V2_WARMUP)
+            hr = (b["t"][k - 1] // 3_600_000) % 24
+            self.assertTrue(13 <= hr < 21, "la señal debe caer en la sesión de EE. UU.")
+            self.assertLessEqual(tr["bars"], 81)
+            self.assertGreaterEqual(F["atr"][k - 1] / b["c"][k - 1], 0.005)
+
 
 if __name__ == "__main__":
     unittest.main()
