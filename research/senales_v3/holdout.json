@@ -1,0 +1,78 @@
+{
+ "familias": {
+  "H1": {
+   "config": "H1_N50",
+   "sharpe": 1.038,
+   "ret": 0.9839,
+   "mdd": -0.2634,
+   "ret_costos_x2": 0.8796,
+   "trades": 45,
+   "p_bootstrap": 0.063,
+   "p_holm": 0.189,
+   "criterios": {
+    "ret>0": true,
+    "sharpe>=0.75": true,
+    "sharpe>referencia": true,
+    "x2>0": true,
+    "p_holm<0.05": false,
+    "trades>=10": true
+   },
+   "aprobada": false
+  },
+  "H2": {
+   "config": "H2_H1",
+   "sharpe": -0.728,
+   "ret": -0.206,
+   "mdd": -0.2471,
+   "ret_costos_x2": -0.2605,
+   "trades": 59,
+   "p_bootstrap": 0.898,
+   "p_holm": 0.898,
+   "criterios": {
+    "ret>0": false,
+    "sharpe>=0.75": false,
+    "sharpe>referencia": false,
+    "x2>0": false,
+    "p_holm<0.05": false,
+    "trades>=30": true
+   },
+   "aprobada": false
+  },
+  "H3": {
+   "config": "H3_H3",
+   "sharpe": 0.428,
+   "ret": 0.1979,
+   "mdd": -0.2558,
+   "ret_costos_x2": 0.1349,
+   "trades": 45,
+   "p_bootstrap": 0.1856,
+   "p_holm": 0.3712,
+   "criterios": {
+    "ret>0": true,
+    "sharpe>=0.75": false,
+    "sharpe>referencia": true,
+    "x2>0": true,
+    "p_holm<0.05": false,
+    "trades>=30": true
+   },
+   "aprobada": false
+  }
+ },
+ "bench": {
+  "BH_50_50": {
+   "sharpe": 0.009,
+   "ret": -0.29,
+   "mdd": -0.5993
+  },
+  "BH_BTC": {
+   "sharpe": 0.183,
+   "ret": -0.044,
+   "mdd": -0.5297
+  },
+  "EW_top15": {
+   "sharpe": 0.228,
+   "ret": -0.1195,
+   "mdd": -0.6194
+  }
+ }
+}
