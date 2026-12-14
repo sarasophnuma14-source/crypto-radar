@@ -1,0 +1,391 @@
+{
+ "generado_utc": "2026-12-14T02:56:29+00:00",
+ "veredicto": "RENTABLE",
+ "criterios": {
+  "walk_forward_positivo": true,
+  "consistente_en_walk_forward": true,
+  "t_desarrollo_>=_2.69_(Bonferroni_14)": true,
+  "limpio_positivo": true,
+  "2026_positivo": true,
+  "2026_positivo_con_estres": true,
+  "t_fuera_de_muestra_>=_2": true
+ },
+ "t_fuera_de_muestra": 13.54,
+ "seleccion": {
+  "congelada_en_utc": "2026-12-14T02:51:48+00:00",
+  "variante": "C_financiacion_0.01",
+  "parametros": {
+   "familia": "C",
+   "umbral": 0.0001
+  },
+  "cumple_consistencia": true,
+  "desarrollo": {
+   "variante": "C_financiacion_0.01",
+   "dias": 1246,
+   "retorno_neto_pct": 6.93,
+   "anual_pct": 1.98,
+   "max_dd_pct": 0.15,
+   "t": 13.13,
+   "sharpe_anual": 7.1,
+   "operaciones": 33,
+   "acierto_pct": 66.7,
+   "ventanas_prueba_positivas": 8,
+   "ventanas": 12
+  }
+ },
+ "walk_forward": {
+  "ventanas": [
+   {
+    "prueba_desde": "2023-07",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 2.8,
+    "retorno_prueba_pct": 0.09
+   },
+   {
+    "prueba_desde": "2023-10",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 2.81,
+    "retorno_prueba_pct": 1.31
+   },
+   {
+    "prueba_desde": "2024-01",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 6.56,
+    "retorno_prueba_pct": 2.6
+   },
+   {
+    "prueba_desde": "2024-04",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 11.8,
+    "retorno_prueba_pct": 0.85
+   },
+   {
+    "prueba_desde": "2024-07",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 11.09,
+    "retorno_prueba_pct": 0.21
+   },
+   {
+    "prueba_desde": "2024-10",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 7.94,
+    "retorno_prueba_pct": 0.97
+   },
+   {
+    "prueba_desde": "2025-01",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 5.71,
+    "retorno_prueba_pct": 0.21
+   },
+   {
+    "prueba_desde": "2025-04",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 5.72,
+    "retorno_prueba_pct": 0.0
+   },
+   {
+    "prueba_desde": "2025-07",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 3.02,
+    "retorno_prueba_pct": 0.13
+   },
+   {
+    "prueba_desde": "2025-10",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 1.93,
+    "retorno_prueba_pct": -0.02
+   },
+   {
+    "prueba_desde": "2026-01",
+    "variante": "C_financiacion_0.01",
+    "t_entrenamiento": 1.35,
+    "retorno_prueba_pct": 0.0
+   },
+   {
+    "prueba_desde": "2026-04",
+    "variante": "EFECTIVO",
+    "t_entrenamiento": null,
+    "retorno_prueba_pct": 0.0
+   }
+  ],
+  "retorno_encadenado_pct": 6.5,
+  "ventanas_positivas": 8
+ },
+ "desarrollo_ranking": [
+  {
+   "variante": "C_financiacion_0.01",
+   "dias": 1246,
+   "retorno_neto_pct": 6.93,
+   "anual_pct": 1.98,
+   "max_dd_pct": 0.15,
+   "t": 13.13,
+   "sharpe_anual": 7.1,
+   "operaciones": 33,
+   "acierto_pct": 66.7,
+   "ventanas_prueba_positivas": 8,
+   "ventanas": 12
+  },
+  {
+   "variante": "C_financiacion_0.00",
+   "dias": 1246,
+   "retorno_neto_pct": 2.94,
+   "anual_pct": 0.85,
+   "max_dd_pct": 3.08,
+   "t": 4.01,
+   "sharpe_anual": 2.17,
+   "operaciones": 181,
+   "acierto_pct": 20.4,
+   "ventanas_prueba_positivas": 5,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_30_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 122.36,
+   "anual_pct": 26.38,
+   "max_dd_pct": 33.52,
+   "t": 2.08,
+   "sharpe_anual": 1.13,
+   "operaciones": 100,
+   "acierto_pct": 37.0,
+   "ventanas_prueba_positivas": 7,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_30",
+   "dias": 1246,
+   "retorno_neto_pct": 208.09,
+   "anual_pct": 39.04,
+   "max_dd_pct": 41.76,
+   "t": 2.06,
+   "sharpe_anual": 1.12,
+   "operaciones": 100,
+   "acierto_pct": 37.0,
+   "ventanas_prueba_positivas": 6,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_100_50_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 118.85,
+   "anual_pct": 25.79,
+   "max_dd_pct": 18.21,
+   "t": 2.04,
+   "sharpe_anual": 1.1,
+   "operaciones": 18,
+   "acierto_pct": 55.6,
+   "ventanas_prueba_positivas": 5,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_100_50",
+   "dias": 1246,
+   "retorno_neto_pct": 166.33,
+   "anual_pct": 33.24,
+   "max_dd_pct": 28.5,
+   "t": 1.82,
+   "sharpe_anual": 0.99,
+   "operaciones": 18,
+   "acierto_pct": 55.6,
+   "ventanas_prueba_positivas": 4,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_55_20_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 73.5,
+   "anual_pct": 17.52,
+   "max_dd_pct": 15.72,
+   "t": 1.79,
+   "sharpe_anual": 0.97,
+   "operaciones": 45,
+   "acierto_pct": 40.0,
+   "ventanas_prueba_positivas": 5,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_55_20",
+   "dias": 1246,
+   "retorno_neto_pct": 122.86,
+   "anual_pct": 26.46,
+   "max_dd_pct": 25.19,
+   "t": 1.74,
+   "sharpe_anual": 0.94,
+   "operaciones": 45,
+   "acierto_pct": 42.2,
+   "ventanas_prueba_positivas": 5,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_90_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 97.02,
+   "anual_pct": 21.97,
+   "max_dd_pct": 23.64,
+   "t": 1.7,
+   "sharpe_anual": 0.92,
+   "operaciones": 59,
+   "acierto_pct": 45.8,
+   "ventanas_prueba_positivas": 4,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_90",
+   "dias": 1246,
+   "retorno_neto_pct": 143.97,
+   "anual_pct": 29.86,
+   "max_dd_pct": 34.48,
+   "t": 1.63,
+   "sharpe_anual": 0.88,
+   "operaciones": 59,
+   "acierto_pct": 42.4,
+   "ventanas_prueba_positivas": 4,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_20_10_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 68.03,
+   "anual_pct": 16.42,
+   "max_dd_pct": 24.29,
+   "t": 1.57,
+   "sharpe_anual": 0.85,
+   "operaciones": 95,
+   "acierto_pct": 40.0,
+   "ventanas_prueba_positivas": 4,
+   "ventanas": 12
+  },
+  {
+   "variante": "A_donchian_20_10",
+   "dias": 1246,
+   "retorno_neto_pct": 107.1,
+   "anual_pct": 23.77,
+   "max_dd_pct": 32.29,
+   "t": 1.56,
+   "sharpe_anual": 0.84,
+   "operaciones": 95,
+   "acierto_pct": 38.9,
+   "ventanas_prueba_positivas": 4,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_180_vol",
+   "dias": 1246,
+   "retorno_neto_pct": 92.46,
+   "anual_pct": 21.14,
+   "max_dd_pct": 23.11,
+   "t": 1.55,
+   "sharpe_anual": 0.84,
+   "operaciones": 43,
+   "acierto_pct": 32.6,
+   "ventanas_prueba_positivas": 6,
+   "ventanas": 12
+  },
+  {
+   "variante": "B_momentum_180",
+   "dias": 1246,
+   "retorno_neto_pct": 118.85,
+   "anual_pct": 25.79,
+   "max_dd_pct": 35.9,
+   "t": 1.42,
+   "sharpe_anual": 0.77,
+   "operaciones": 43,
+   "acierto_pct": 27.9,
+   "ventanas_prueba_positivas": 5,
+   "ventanas": 12
+  }
+ ],
+ "desarrollo_comprar_y_mantener": {
+  "dias": 1246,
+  "retorno_neto_pct": 381.35,
+  "anual_pct": 58.46,
+  "max_dd_pct": 57.26,
+  "t": 2.04,
+  "sharpe_anual": 1.1
+ },
+ "fuera_de_muestra": {
+  "limpio": {
+   "periodo": [
+    "2020-01",
+    "2022-12"
+   ],
+   "base": {
+    "dias": 1094,
+    "retorno_neto_pct": 29.07,
+    "anual_pct": 8.89,
+    "max_dd_pct": 0.66,
+    "t": 13.67,
+    "sharpe_anual": 7.9,
+    "operaciones": 40,
+    "acierto_pct": 72.5
+   },
+   "estres": {
+    "dias": 1094,
+    "retorno_neto_pct": 26.64,
+    "anual_pct": 8.2,
+    "max_dd_pct": 0.9,
+    "t": 12.27,
+    "sharpe_anual": 7.09,
+    "operaciones": 40,
+    "acierto_pct": 65.0
+   },
+   "comprar_y_mantener": {
+    "dias": 1095,
+    "retorno_neto_pct": 833.23,
+    "anual_pct": 110.54,
+    "max_dd_pct": 79.34,
+    "t": 2.24,
+    "sharpe_anual": 1.29
+   },
+   "pares": [
+    "BNBUSDT",
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT"
+   ]
+  },
+  "2026": {
+   "periodo": [
+    "2026-06",
+    "2026-11"
+   ],
+   "base": {
+    "dias": 182,
+    "retorno_neto_pct": 0.05,
+    "anual_pct": 0.11,
+    "max_dd_pct": 0.02,
+    "t": 1.54,
+    "sharpe_anual": 2.18,
+    "operaciones": 0,
+    "acierto_pct": null
+   },
+   "estres": {
+    "dias": 182,
+    "retorno_neto_pct": 0.03,
+    "anual_pct": 0.06,
+    "max_dd_pct": 0.05,
+    "t": 0.59,
+    "sharpe_anual": 0.83,
+    "operaciones": 0,
+    "acierto_pct": null
+   },
+   "comprar_y_mantener": {
+    "dias": 182,
+    "retorno_neto_pct": -19.47,
+    "anual_pct": -35.23,
+    "max_dd_pct": 37.74,
+    "t": -0.47,
+    "sharpe_anual": -0.67
+   },
+   "pares": [
+    "BNBUSDT",
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT"
+   ]
+  }
+ },
+ "segundos": 643
+}
