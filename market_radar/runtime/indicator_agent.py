@@ -99,9 +99,20 @@ class ReadOnlyIndicatorAgent:
                 round_stop = asyncio.Event()
                 tasks = [asyncio.create_task(stream.run(round_stop)) for stream in self.streams]
                 try:
-                    await asyncio.wait_for(stop.wait(), self.universe_refresh_s)
-                except asyncio.TimeoutError:
-                    pass
+                    refresh_deadline = asyncio.get_running_loop().time() + self.universe_refresh_s
+                    while not stop.is_set():
+                        delivered = await self._blocking(self.alerts.retry_pending)
+                        if delivered:
+                            print(f"RETRIED_ALERTS {delivered}", flush=True)
+                        remaining = refresh_deadline - asyncio.get_running_loop().time()
+                        if remaining <= 0:
+                            break
+                        try:
+                            await asyncio.wait_for(stop.wait(), timeout=min(10.0, remaining))
+                        except asyncio.TimeoutError:
+                            continue
+                except asyncio.CancelledError:
+                    raise
                 round_stop.set()
                 await asyncio.gather(*tasks, return_exceptions=True)
         finally:
