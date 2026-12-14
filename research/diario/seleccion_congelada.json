@@ -1,0 +1,22 @@
+{
+ "congelada_en_utc": "2026-12-14T02:51:48+00:00",
+ "variante": "C_financiacion_0.01",
+ "parametros": {
+  "familia": "C",
+  "umbral": 0.0001
+ },
+ "cumple_consistencia": true,
+ "desarrollo": {
+  "variante": "C_financiacion_0.01",
+  "dias": 1246,
+  "retorno_neto_pct": 6.93,
+  "anual_pct": 1.98,
+  "max_dd_pct": 0.15,
+  "t": 13.13,
+  "sharpe_anual": 7.1,
+  "operaciones": 33,
+  "acierto_pct": 66.7,
+  "ventanas_prueba_positivas": 8,
+  "ventanas": 12
+ }
+}

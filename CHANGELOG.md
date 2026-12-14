@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2.1.0 — 2026-12-14 (rama `claude/ema20-3m`)
+
+### Estrategia EMA 20 en velas de 3 minutos (`radar/ema20`, solo investigación)
+- Pre-registro antes de cualquier resultado: `research/ema20_3m/PREREGISTRO.md` (48 variantes fijas, walk-forward
+  6/3 meses, holdout 2026-06 a 2026-11 y criterios de rentabilidad).
+- Descarga verificada (SHA-256) de velas de 3 minutos del archivo público de Binance, con caché local.
+- Simulador sin mirar el futuro: señal al cierre, ejecución a la apertura siguiente, stop antes que objetivo, comisión
+  y deslizamiento por lado, escenarios BNB y estrés.
+- `python3 main.py ema20` o `probar_ema20.command`: corre el estudio completo y escribe `data/ema20_3m/informe.md`.
+- 9 pruebas nuevas en `tests/test_ema20.py` (datos sintéticos, sin red).
+
 ## 2.0.0 — 2026-11-15 (rama `claude/project-thread-i8udp5`)
 
 Respaldo de la versión anterior: rama `main` (commit 34f6898) y etiqueta local `backup-pre-2.0`.
