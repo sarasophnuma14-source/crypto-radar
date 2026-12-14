@@ -114,6 +114,13 @@ def main():
         print(json.dumps({"veredicto": r["veredicto"], "criterios": r["criterios"],
                           "variante": r["seleccion"]["variante"]}, indent=1, ensure_ascii=False))
         print("Informe:", out / "informe.md")
+    elif cmd == "diario_otras":
+        from radar.diario import otras_monedas
+        from radar.config import DATA_DIR
+        out = DATA_DIR / "diario"
+        r = otras_monedas.run(out / "velas", out)
+        print(json.dumps({"veredicto": r["veredicto"], "criterios": r["criterios"]}, indent=1, ensure_ascii=False))
+        print("Informe:", out / "informe_otras_monedas.md")
     elif cmd == "backtest":
         print(json.dumps({k: v for k, v in backtest.run(sys.argv[2]).items() if k not in ("list", "equity")}, indent=1, ensure_ascii=False))
     else:

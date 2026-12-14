@@ -46,3 +46,27 @@ cuenta de ahorro en dólares. Las familias que apuestan a la dirección del prec
 
 El periodo 2026-06 a 2026-11 ya se había usado en las pruebas de la EMA 20, como avisa el
 pre-registro. El periodo 2020-22 se usó en la prueba RETEST PLUS, pero con otras estrategias.
+
+## Prueba con datos nuevos
+
+- **Meses nuevos:** no hay. El archivo de financiación de Binance empieza en 2020-01 y todo hasta
+  2026-11 ya se usó. La financiación reconstruida para diciembre de 2026 no pasó la validación
+  fijada de antemano, así que esa prueba no se corrió (`PREREGISTRO_MESES_NUEVOS.md`).
+- **12 monedas no usadas** (BCH, LTC, EOS, XLM, TRX, ADA, XTZ, LINK, XMR, ETC, ATOM, DASH, elegidas
+  por capitalización del 1 de enero de 2020; `PREREGISTRO_OTRAS_MONEDAS.md`). Pasa los 5 criterios:
+
+| Periodo | Retorno | Al año | Caída máx. | Operaciones | Comprar y mantener |
+| --- | --- | --- | --- | --- | --- |
+| 2020-01 a 2022-12 | +32,97 % | 9,96 % | 0,40 % | 77 | +229,6 % (caída 81,9 %) |
+| 2023-01 a 2026-05 | +6,13 % | 1,76 % | 0,11 % | 52 | +59,7 % (caída 59,5 %) |
+| 2026-06 a 2026-11 | +0,01 % | 0,01 % | 0,02 % | 3 | −24,2 % |
+| Todo 2020-01 a 2026-11 | +41,13 % | 5,11 % | 0,40 % | 132 | +299,4 % (caída 81,9 %) |
+
+Las 12 monedas ganan por separado (de +22 % a +51 % en casi 7 años). Con costes de estrés, todo el
+periodo da +36,9 %, pero 2026-06 a 11 da −0,06 %.
+
+Lectura: confirma en monedas nuevas lo que se vio antes. La ganancia es real pero pequeña y ha
+bajado mucho: unos 10 % al año en 2020-22, menos de 2 % en 2023-26 y casi 0 en la segunda mitad de
+2026. En conjunto, unos 5 % al año, apenas por encima de la referencia de 4 % de una cuenta de ahorro
+en dólares, y sin contar el riesgo del exchange ni el de retirada de una moneda (XMR y EOS dejaron de
+estar disponibles a mitad del periodo; la simulación simplemente deja de contarlas ese día).

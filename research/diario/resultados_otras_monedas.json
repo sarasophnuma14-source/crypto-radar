@@ -1,0 +1,724 @@
+{
+ "variante": "C_financiacion_0.01",
+ "monedas": [
+  "BCHUSDT",
+  "LTCUSDT",
+  "EOSUSDT",
+  "XLMUSDT",
+  "TRXUSDT",
+  "ADAUSDT",
+  "XTZUSDT",
+  "LINKUSDT",
+  "XMRUSDT",
+  "ETCUSDT",
+  "ATOMUSDT",
+  "DASHUSDT"
+ ],
+ "faltan_meses": {
+  "spot EOSUSDT": 18,
+  "spot XMRUSDT": 33,
+  "perp BCHUSDT": 1,
+  "perp LTCUSDT": 1,
+  "perp EOSUSDT": 19,
+  "perp XLMUSDT": 1,
+  "perp TRXUSDT": 1,
+  "perp ADAUSDT": 1,
+  "perp XTZUSDT": 2,
+  "perp LINKUSDT": 1,
+  "perp XMRUSDT": 2,
+  "perp ETCUSDT": 1,
+  "perp ATOMUSDT": 2,
+  "perp DASHUSDT": 2,
+  "funding BCHUSDT": 1,
+  "funding LTCUSDT": 1,
+  "funding EOSUSDT": 1,
+  "funding XLMUSDT": 1,
+  "funding TRXUSDT": 1,
+  "funding ADAUSDT": 1,
+  "funding XTZUSDT": 2,
+  "funding LINKUSDT": 1,
+  "funding XMRUSDT": 2,
+  "funding ETCUSDT": 1,
+  "funding ATOMUSDT": 2,
+  "funding DASHUSDT": 2
+ },
+ "cobertura": {
+  "BCHUSDT": {
+   "dias": 2526,
+   "desde": "2020-01-01",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7578
+  },
+  "LTCUSDT": {
+   "dias": 2513,
+   "desde": "2020-01-09",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7553
+  },
+  "EOSUSDT": {
+   "dias": 1961,
+   "desde": "2020-01-08",
+   "hasta": "2025-05-21",
+   "cobros_financiacion": 7556
+  },
+  "XLMUSDT": {
+   "dias": 2502,
+   "desde": "2020-01-20",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7522
+  },
+  "TRXUSDT": {
+   "dias": 2507,
+   "desde": "2020-01-15",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7535
+  },
+  "ADAUSDT": {
+   "dias": 2496,
+   "desde": "2020-01-31",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7522
+  },
+  "XTZUSDT": {
+   "dias": 2490,
+   "desde": "2020-02-06",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 9009
+  },
+  "LINKUSDT": {
+   "dias": 2510,
+   "desde": "2020-01-17",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7529
+  },
+  "XMRUSDT": {
+   "dias": 1479,
+   "desde": "2020-02-03",
+   "hasta": "2024-02-20",
+   "cobros_financiacion": 7485
+  },
+  "ETCUSDT": {
+   "dias": 2511,
+   "desde": "2020-01-16",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7532
+  },
+  "ATOMUSDT": {
+   "dias": 2489,
+   "desde": "2020-02-07",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7468
+  },
+  "DASHUSDT": {
+   "dias": 2492,
+   "desde": "2020-02-04",
+   "hasta": "2026-11-30",
+   "cobros_financiacion": 7475
+  }
+ },
+ "periodos": {
+  "2020-01..2022-12": {
+   "base": {
+    "dias": 1095,
+    "retorno_neto_pct": 32.97,
+    "anual_pct": 9.96,
+    "max_dd_pct": 0.4,
+    "t": 15.52,
+    "sharpe_anual": 8.96,
+    "operaciones": 77,
+    "acierto_pct": 77.9
+   },
+   "estres": {
+    "dias": 1095,
+    "retorno_neto_pct": 30.5,
+    "anual_pct": 9.28,
+    "max_dd_pct": 0.78,
+    "t": 13.96,
+    "sharpe_anual": 8.06,
+    "operaciones": 77,
+    "acierto_pct": 75.3
+   },
+   "comprar_y_mantener": {
+    "dias": 1095,
+    "retorno_neto_pct": 229.63,
+    "anual_pct": 48.83,
+    "max_dd_pct": 81.85,
+    "t": 1.59,
+    "sharpe_anual": 0.92
+   },
+   "por_moneda_base": {
+    "BCHUSDT": {
+     "dias": 1095,
+     "retorno_neto_pct": 30.63,
+     "anual_pct": 9.32,
+     "max_dd_pct": 0.87,
+     "t": 13.81,
+     "sharpe_anual": 7.97,
+     "operaciones": 8,
+     "acierto_pct": 62.5
+    },
+    "LTCUSDT": {
+     "dias": 1080,
+     "retorno_neto_pct": 34.83,
+     "anual_pct": 10.63,
+     "max_dd_pct": 0.79,
+     "t": 13.71,
+     "sharpe_anual": 7.97,
+     "operaciones": 4,
+     "acierto_pct": 100.0
+    },
+    "EOSUSDT": {
+     "dias": 1088,
+     "retorno_neto_pct": 33.84,
+     "anual_pct": 10.27,
+     "max_dd_pct": 0.79,
+     "t": 15.05,
+     "sharpe_anual": 8.72,
+     "operaciones": 3,
+     "acierto_pct": 100.0
+    },
+    "XLMUSDT": {
+     "dias": 1069,
+     "retorno_neto_pct": 43.1,
+     "anual_pct": 13.02,
+     "max_dd_pct": 0.8,
+     "t": 13.14,
+     "sharpe_anual": 7.68,
+     "operaciones": 4,
+     "acierto_pct": 100.0
+    },
+    "TRXUSDT": {
+     "dias": 1074,
+     "retorno_neto_pct": 24.58,
+     "anual_pct": 7.75,
+     "max_dd_pct": 0.36,
+     "t": 10.48,
+     "sharpe_anual": 6.11,
+     "operaciones": 9,
+     "acierto_pct": 88.9
+    },
+    "ADAUSDT": {
+     "dias": 1065,
+     "retorno_neto_pct": 35.82,
+     "anual_pct": 11.06,
+     "max_dd_pct": 0.65,
+     "t": 13.58,
+     "sharpe_anual": 7.95,
+     "operaciones": 5,
+     "acierto_pct": 100.0
+    },
+    "XTZUSDT": {
+     "dias": 1059,
+     "retorno_neto_pct": 41.68,
+     "anual_pct": 12.76,
+     "max_dd_pct": 1.2,
+     "t": 13.33,
+     "sharpe_anual": 7.83,
+     "operaciones": 8,
+     "acierto_pct": 62.5
+    },
+    "LINKUSDT": {
+     "dias": 1079,
+     "retorno_neto_pct": 32.51,
+     "anual_pct": 9.99,
+     "max_dd_pct": 0.39,
+     "t": 12.54,
+     "sharpe_anual": 7.29,
+     "operaciones": 7,
+     "acierto_pct": 85.7
+    },
+    "XMRUSDT": {
+     "dias": 1062,
+     "retorno_neto_pct": 20.83,
+     "anual_pct": 6.72,
+     "max_dd_pct": 1.25,
+     "t": 8.51,
+     "sharpe_anual": 4.99,
+     "operaciones": 11,
+     "acierto_pct": 54.5
+    },
+    "ETCUSDT": {
+     "dias": 1080,
+     "retorno_neto_pct": 29.4,
+     "anual_pct": 9.1,
+     "max_dd_pct": 0.55,
+     "t": 11.77,
+     "sharpe_anual": 6.84,
+     "operaciones": 10,
+     "acierto_pct": 80.0
+    },
+    "ATOMUSDT": {
+     "dias": 1058,
+     "retorno_neto_pct": 42.49,
+     "anual_pct": 12.99,
+     "max_dd_pct": 1.0,
+     "t": 13.38,
+     "sharpe_anual": 7.86,
+     "operaciones": 5,
+     "acierto_pct": 60.0
+    },
+    "DASHUSDT": {
+     "dias": 1061,
+     "retorno_neto_pct": 28.82,
+     "anual_pct": 9.1,
+     "max_dd_pct": 0.54,
+     "t": 12.07,
+     "sharpe_anual": 7.08,
+     "operaciones": 3,
+     "acierto_pct": 100.0
+    }
+   }
+  },
+  "2023-01..2026-05": {
+   "base": {
+    "dias": 1247,
+    "retorno_neto_pct": 6.13,
+    "anual_pct": 1.76,
+    "max_dd_pct": 0.11,
+    "t": 11.55,
+    "sharpe_anual": 6.25,
+    "operaciones": 52,
+    "acierto_pct": 84.6
+   },
+   "estres": {
+    "dias": 1247,
+    "retorno_neto_pct": 5.01,
+    "anual_pct": 1.44,
+    "max_dd_pct": 0.21,
+    "t": 8.78,
+    "sharpe_anual": 4.75,
+    "operaciones": 52,
+    "acierto_pct": 71.2
+   },
+   "comprar_y_mantener": {
+    "dias": 1247,
+    "retorno_neto_pct": 59.73,
+    "anual_pct": 14.69,
+    "max_dd_pct": 59.46,
+    "t": 0.98,
+    "sharpe_anual": 0.53
+   },
+   "por_moneda_base": {
+    "BCHUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 2.16,
+     "anual_pct": 0.63,
+     "max_dd_pct": 0.32,
+     "t": 3.68,
+     "sharpe_anual": 1.99,
+     "operaciones": 5,
+     "acierto_pct": 100.0
+    },
+    "LTCUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 9.53,
+     "anual_pct": 2.7,
+     "max_dd_pct": 0.38,
+     "t": 12.2,
+     "sharpe_anual": 6.6,
+     "operaciones": 5,
+     "acierto_pct": 80.0
+    },
+    "EOSUSDT": {
+     "dias": 871,
+     "retorno_neto_pct": 7.57,
+     "anual_pct": 3.11,
+     "max_dd_pct": 0.48,
+     "t": 5.5,
+     "sharpe_anual": 3.56,
+     "operaciones": 3,
+     "acierto_pct": 100.0
+    },
+    "XLMUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 4.86,
+     "anual_pct": 1.4,
+     "max_dd_pct": 0.39,
+     "t": 5.91,
+     "sharpe_anual": 3.2,
+     "operaciones": 5,
+     "acierto_pct": 80.0
+    },
+    "TRXUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 1.65,
+     "anual_pct": 0.48,
+     "max_dd_pct": 0.45,
+     "t": 2.22,
+     "sharpe_anual": 1.2,
+     "operaciones": 9,
+     "acierto_pct": 55.6
+    },
+    "ADAUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 8.22,
+     "anual_pct": 2.34,
+     "max_dd_pct": 0.29,
+     "t": 10.18,
+     "sharpe_anual": 5.51,
+     "operaciones": 4,
+     "acierto_pct": 100.0
+    },
+    "XTZUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 3.76,
+     "anual_pct": 1.09,
+     "max_dd_pct": 0.35,
+     "t": 3.91,
+     "sharpe_anual": 2.12,
+     "operaciones": 5,
+     "acierto_pct": 80.0
+    },
+    "LINKUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 9.15,
+     "anual_pct": 2.6,
+     "max_dd_pct": 0.27,
+     "t": 11.26,
+     "sharpe_anual": 6.09,
+     "operaciones": 4,
+     "acierto_pct": 100.0
+    },
+    "XMRUSDT": {
+     "dias": 415,
+     "retorno_neto_pct": 0.87,
+     "anual_pct": 0.76,
+     "max_dd_pct": 0.21,
+     "t": 2.48,
+     "sharpe_anual": 2.32,
+     "operaciones": 1,
+     "acierto_pct": 100.0
+    },
+    "ETCUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 9.75,
+     "anual_pct": 2.76,
+     "max_dd_pct": 0.32,
+     "t": 10.78,
+     "sharpe_anual": 5.83,
+     "operaciones": 4,
+     "acierto_pct": 100.0
+    },
+    "ATOMUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 3.76,
+     "anual_pct": 1.09,
+     "max_dd_pct": 0.27,
+     "t": 5.68,
+     "sharpe_anual": 3.08,
+     "operaciones": 4,
+     "acierto_pct": 75.0
+    },
+    "DASHUSDT": {
+     "dias": 1247,
+     "retorno_neto_pct": 8.77,
+     "anual_pct": 2.49,
+     "max_dd_pct": 0.33,
+     "t": 8.27,
+     "sharpe_anual": 4.48,
+     "operaciones": 3,
+     "acierto_pct": 100.0
+    }
+   }
+  },
+  "2026-06..2026-11": {
+   "base": {
+    "dias": 182,
+    "retorno_neto_pct": 0.01,
+    "anual_pct": 0.01,
+    "max_dd_pct": 0.02,
+    "t": 0.18,
+    "sharpe_anual": 0.25,
+    "operaciones": 3,
+    "acierto_pct": 33.3
+   },
+   "estres": {
+    "dias": 182,
+    "retorno_neto_pct": -0.06,
+    "anual_pct": -0.13,
+    "max_dd_pct": 0.07,
+    "t": -1.16,
+    "sharpe_anual": -1.64,
+    "operaciones": 3,
+    "acierto_pct": 33.3
+   },
+   "comprar_y_mantener": {
+    "dias": 182,
+    "retorno_neto_pct": -24.15,
+    "anual_pct": -42.56,
+    "max_dd_pct": 38.99,
+    "t": -0.54,
+    "sharpe_anual": -0.77
+   },
+   "por_moneda_base": {
+    "BCHUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": -0.02,
+     "anual_pct": -0.04,
+     "max_dd_pct": 0.17,
+     "t": -0.11,
+     "sharpe_anual": -0.15,
+     "operaciones": 1,
+     "acierto_pct": 0.0
+    },
+    "LTCUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "EOSUSDT": {
+     "dias": 0
+    },
+    "XLMUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.3,
+     "anual_pct": 0.61,
+     "max_dd_pct": 0.12,
+     "t": 1.31,
+     "sharpe_anual": 1.85,
+     "operaciones": 1,
+     "acierto_pct": 100.0
+    },
+    "TRXUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": -0.23,
+     "anual_pct": -0.46,
+     "max_dd_pct": 0.23,
+     "t": -1.37,
+     "sharpe_anual": -1.94,
+     "operaciones": 1,
+     "acierto_pct": 0.0
+    },
+    "ADAUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "XTZUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "LINKUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "XMRUSDT": {
+     "dias": 0
+    },
+    "ETCUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "ATOMUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    },
+    "DASHUSDT": {
+     "dias": 182,
+     "retorno_neto_pct": 0.0,
+     "anual_pct": 0.0,
+     "max_dd_pct": 0.0,
+     "t": null,
+     "sharpe_anual": null,
+     "operaciones": 0,
+     "acierto_pct": null
+    }
+   }
+  },
+  "2020-01..2026-11": {
+   "base": {
+    "dias": 2524,
+    "retorno_neto_pct": 41.13,
+    "anual_pct": 5.11,
+    "max_dd_pct": 0.4,
+    "t": 17.37,
+    "sharpe_anual": 6.6,
+    "operaciones": 132,
+    "acierto_pct": 79.5
+   },
+   "estres": {
+    "dias": 2524,
+    "retorno_neto_pct": 36.94,
+    "anual_pct": 4.65,
+    "max_dd_pct": 0.78,
+    "t": 15.3,
+    "sharpe_anual": 5.82,
+    "operaciones": 132,
+    "acierto_pct": 72.7
+   },
+   "comprar_y_mantener": {
+    "dias": 2524,
+    "retorno_neto_pct": 299.36,
+    "anual_pct": 22.17,
+    "max_dd_pct": 81.85,
+    "t": 1.73,
+    "sharpe_anual": 0.66
+   },
+   "por_moneda_base": {
+    "BCHUSDT": {
+     "dias": 2524,
+     "retorno_neto_pct": 33.43,
+     "anual_pct": 4.26,
+     "max_dd_pct": 0.87,
+     "t": 13.69,
+     "sharpe_anual": 5.21,
+     "operaciones": 14,
+     "acierto_pct": 71.4
+    },
+    "LTCUSDT": {
+     "dias": 2509,
+     "retorno_neto_pct": 47.68,
+     "anual_pct": 5.84,
+     "max_dd_pct": 0.79,
+     "t": 16.49,
+     "sharpe_anual": 6.29,
+     "operaciones": 9,
+     "acierto_pct": 88.9
+    },
+    "EOSUSDT": {
+     "dias": 1959,
+     "retorno_neto_pct": 43.98,
+     "anual_pct": 7.03,
+     "max_dd_pct": 0.79,
+     "t": 15.3,
+     "sharpe_anual": 6.6,
+     "operaciones": 6,
+     "acierto_pct": 100.0
+    },
+    "XLMUSDT": {
+     "dias": 2498,
+     "retorno_neto_pct": 50.52,
+     "anual_pct": 6.16,
+     "max_dd_pct": 0.8,
+     "t": 13.87,
+     "sharpe_anual": 5.3,
+     "operaciones": 10,
+     "acierto_pct": 90.0
+    },
+    "TRXUSDT": {
+     "dias": 2503,
+     "retorno_neto_pct": 26.34,
+     "anual_pct": 3.47,
+     "max_dd_pct": 0.56,
+     "t": 10.25,
+     "sharpe_anual": 3.92,
+     "operaciones": 19,
+     "acierto_pct": 68.4
+    },
+    "ADAUSDT": {
+     "dias": 2494,
+     "retorno_neto_pct": 46.98,
+     "anual_pct": 5.8,
+     "max_dd_pct": 0.65,
+     "t": 15.71,
+     "sharpe_anual": 6.01,
+     "operaciones": 9,
+     "acierto_pct": 100.0
+    },
+    "XTZUSDT": {
+     "dias": 2488,
+     "retorno_neto_pct": 47.0,
+     "anual_pct": 5.81,
+     "max_dd_pct": 1.2,
+     "t": 13.39,
+     "sharpe_anual": 5.13,
+     "operaciones": 13,
+     "acierto_pct": 69.2
+    },
+    "LINKUSDT": {
+     "dias": 2508,
+     "retorno_neto_pct": 44.64,
+     "anual_pct": 5.52,
+     "max_dd_pct": 0.39,
+     "t": 15.2,
+     "sharpe_anual": 5.8,
+     "operaciones": 11,
+     "acierto_pct": 90.9
+    },
+    "XMRUSDT": {
+     "dias": 1477,
+     "retorno_neto_pct": 21.88,
+     "anual_pct": 5.01,
+     "max_dd_pct": 1.25,
+     "t": 8.73,
+     "sharpe_anual": 4.34,
+     "operaciones": 12,
+     "acierto_pct": 58.3
+    },
+    "ETCUSDT": {
+     "dias": 2509,
+     "retorno_neto_pct": 42.01,
+     "anual_pct": 5.24,
+     "max_dd_pct": 0.55,
+     "t": 14.64,
+     "sharpe_anual": 5.59,
+     "operaciones": 14,
+     "acierto_pct": 85.7
+    },
+    "ATOMUSDT": {
+     "dias": 2487,
+     "retorno_neto_pct": 47.84,
+     "anual_pct": 5.91,
+     "max_dd_pct": 1.0,
+     "t": 13.82,
+     "sharpe_anual": 5.3,
+     "operaciones": 9,
+     "acierto_pct": 66.7
+    },
+    "DASHUSDT": {
+     "dias": 2490,
+     "retorno_neto_pct": 40.12,
+     "anual_pct": 5.07,
+     "max_dd_pct": 0.54,
+     "t": 14.21,
+     "sharpe_anual": 5.44,
+     "operaciones": 6,
+     "acierto_pct": 100.0
+    }
+   }
+  }
+ },
+ "criterios": {
+  "2020-22 positivo": true,
+  "2023-26/05 positivo": true,
+  "2026-06..11 no negativo": true,
+  "todo con estres positivo": true,
+  "t todo >= 2": true
+ },
+ "veredicto": "RENTABLE",
+ "segundos": 186
+}
