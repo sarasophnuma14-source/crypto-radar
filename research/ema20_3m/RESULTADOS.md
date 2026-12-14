@@ -39,6 +39,22 @@ ventaja ni siquiera sin comisiones. Informe completo: `informe_retest.md`. El in
 paridad no se hicieron: TradingView no se puede compilar desde aquí y la estrategia no tiene ventaja que justifique
 llevarla a alertas.
 
+## EMA20 RETEST PLUS (intento de hacerla rentable, mismo día)
+
+48 variantes pre-registradas (`PREREGISTRO_RETEST_PLUS.md`, commit c6fbaea, antes de correrlas): 15 min, 1 h y 4 h,
+solo largos, EMA 200, SL 1 ATR, 3R y un riesgo mínimo de 3 veces el coste. Búsqueda solo en 2023-01 a 2026-05.
+Veredicto: **NO RENTABLE**.
+
+- Walk-forward encadenado: −22,6 % (2 de 12 ventanas positivas).
+- Elegida: `4h|long|ninguna|sl1.0|3R`. En desarrollo +21,9 % en 3,4 años (192 operaciones), pero t = 1,29, lejos de
+  3,08 que exige la corrección por 48 variantes.
+- 2026-06 a 2026-11: −12,8 %, 33 operaciones, acierto 12,1 %, caída máx. 15,0 %.
+- 2020-01 a 2022-12 (nunca usado antes): +49,9 %, 172 operaciones, acierto 33,1 %, caída máx. 29,3 %. Comprar y mantener
+  ganó entre 76 % y 1696 % en ese periodo: la variante solo compra y gana cuando el mercado sube, menos que mantener.
+- t de los dos periodos fuera de muestra juntos: 1,49 (se pedía 2).
+
+Informe completo: `informe_retest_plus.md`.
+
 ## Notas de método
 
 - v2 se diseñó después de ver el desarrollo de v1 y se fijó por escrito (`PREREGISTRO_V2.md`, commit b25d31b) antes de

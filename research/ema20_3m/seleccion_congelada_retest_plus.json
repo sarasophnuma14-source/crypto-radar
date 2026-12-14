@@ -1,0 +1,24 @@
+{
+ "congelada_en_utc": "2026-12-14T02:34:08+00:00",
+ "variante": "4h|long|ninguna|sl1.0|3R",
+ "parametros": {
+  "tf": "4h",
+  "lados": "long",
+  "tendencia": "ninguna",
+  "sl_buf": 1.0,
+  "rr": 3.0
+ },
+ "cumple_consistencia": true,
+ "desarrollo": {
+  "variante": "4h|long|ninguna|sl1.0|3R",
+  "retorno_neto_pct": 21.85,
+  "operaciones": 192,
+  "acierto_pct": 32.3,
+  "factor_beneficio": 1.301,
+  "t_stat": 1.29,
+  "max_dd_pct": 16.43,
+  "pares_positivos": 3,
+  "ventanas_prueba_positivas": 7,
+  "ventanas": 12
+ }
+}
