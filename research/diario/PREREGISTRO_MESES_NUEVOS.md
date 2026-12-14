@@ -36,3 +36,13 @@ Si no se cumple, la prueba no se corre y se informa así.
 - Se corre una sola vez, con costes base y de estrés, y se compara con comprar y mantener.
 - Se declara de antemano que unos 11 días no bastan para confirmar ni para descartar la estrategia.
   Solo una pérdida neta mayor que el coste de una entrada y salida completa se tomará como aviso.
+
+## Resultado (añadido después)
+
+La reconstrucción no pasó la validación: error absoluto medio 0,0018 % por cobro (límite 0,001 %)
+y correlación 0,78 (mínimo 0,9), en 1.360 cobros de 2026-09 a 2026-11 (`validacion_prima.json`,
+script `reconstruir_financiacion.py`). Tal como se fijó arriba, la prueba de diciembre no se corrió
+y la fórmula no se ajustó después de ver el fallo.
+
+Datos reales nuevos que harían falta: el archivo mensual de financiación de diciembre de 2026, que
+Binance publica normalmente a principios del mes siguiente.
