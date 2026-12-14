@@ -5,6 +5,7 @@
   python3 main.py backtest SOL     -> backtest de las reglas sobre SOL
   python3 main.py cartera          -> backtest de cartera con órdenes exactas (2023 → hoy)
   python3 main.py paper init|step|report|replay [nombre]  -> paper trading de D_volmom_L28 (sin dinero real)
+  python3 main.py ema20            -> estudio pre-registrado de la estrategia EMA 20 en velas de 3 minutos
 Solo análisis. No es asesoría financiera."""
 import json
 import sys
@@ -68,6 +69,18 @@ def main():
             print(report.markdown(rep)); print("\nArchivos:", d)
         else:
             print(__doc__)
+    elif cmd == "ema20":
+        from radar.ema20 import study
+        from radar.config import DATA_DIR
+        out = DATA_DIR / "ema20_3m"
+        r = study.run(out / "velas", out)
+        print(json.dumps({"veredicto": r["veredicto"], "criterios": r["criterios"],
+                          "walk_forward_pct": r["walk_forward"]["retorno_encadenado_pct"],
+                          "variante": r["seleccion"]["variante"],
+                          "holdout": {k: r["holdout"]["congelada_base"][k] for k in
+                                      ("retorno_neto_pct", "operaciones", "acierto_pct", "factor_beneficio", "max_dd_pct")}},
+                         indent=1, ensure_ascii=False))
+        print("Informe:", out / "informe.md")
     elif cmd == "backtest":
         print(json.dumps({k: v for k, v in backtest.run(sys.argv[2]).items() if k not in ("list", "equity")}, indent=1, ensure_ascii=False))
     else:
