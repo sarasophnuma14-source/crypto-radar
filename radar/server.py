@@ -15,7 +15,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from http.cookies import SimpleCookie
-from . import storage, scanner, alerts, memes, __version__
+from . import storage, scanner, alerts, memes, intraday, __version__
 from .config import WEB_DIR, ROOT, ACCOUNTS, load_settings, save_settings
 
 COOKIE = "cr_session"
@@ -62,7 +62,7 @@ def scheduler():
             if time.time() - last_meme >= MEME_EVERY_S and load_settings().get("meme_strategy", True) and not scanner.status["scanning"]:
                 last_meme = time.time()
                 memes.run()
-            if now() >= next_scan_time() and not scanner.status["scanning"]:
+            if time.time() - last_intraday >= intraday.POLL_SECONDS and not scanner.status["scanning"]:\n                last_intraday = time.time()\n                intraday.scan(load_settings())\n            if now() >= next_scan_time() and not scanner.status["scanning"]:
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo programado…", flush=True)
                 scanner.run_scan()
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo terminado. {scanner.status['last_error'] or ''}", flush=True)
