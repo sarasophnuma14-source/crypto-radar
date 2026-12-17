@@ -137,8 +137,8 @@ def _binance(path, params=None):
 # ---------------------------------------------------------------- respaldo: Bybit y OKX (spot, públicos)
 BYBIT = "https://api.bybit.com"
 OKX = "https://www.okx.com"
-_BYBIT_IV = {"1h": "60", "4h": "240", "1d": "D", "1w": "W"}
-_OKX_IV = {"1h": "1H", "4h": "4H", "1d": "1Dutc", "1w": "1Wutc"}
+_BYBIT_IV = {"1m": "1", "3m": "3", "5m": "5", "1h": "60", "4h": "240", "1d": "D", "1w": "W"}
+_OKX_IV = {"1m": "1m", "3m": "3m", "5m": "5m", "1h": "1H", "4h": "4H", "1d": "1Dutc", "1w": "1Wutc"}
 source_used = {"klines": "binance"}
 
 
