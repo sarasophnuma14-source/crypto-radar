@@ -57,12 +57,15 @@ def keepalive():
 def scheduler():
     last_watch = 0.0
     last_meme = 0.0
+    last_intraday = 0.0
     while True:
         try:
             if time.time() - last_meme >= MEME_EVERY_S and load_settings().get("meme_strategy", True) and not scanner.status["scanning"]:
                 last_meme = time.time()
                 memes.run()
-            if time.time() - last_intraday >= intraday.POLL_SECONDS and not scanner.status["scanning"]:\n                last_intraday = time.time()\n                intraday.scan(load_settings())\n            if now() >= next_scan_time() and not scanner.status["scanning"]:
+            if time.time() - last_intraday >= intraday.POLL_SECONDS and not scanner.status["scanning"]:
+                last_intraday = time.time()
+                intraday.scan(load_settings())\n            if now() >= next_scan_time() and not scanner.status["scanning"]:
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo programado…", flush=True)
                 scanner.run_scan()
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo terminado. {scanner.status['last_error'] or ''}", flush=True)
