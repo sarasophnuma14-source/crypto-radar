@@ -62,6 +62,8 @@ def handle(h, method):
         feats = auth.features(user)
         if p == "/api/me":
             return h._send(200, {"user": auth.public(user), "csrf": sess["csrf"]})
+        if p == "/api/intraday":
+            return h._send(200, storage.read("intraday.json", {}) or {})
         if p == "/api/state":
             rep = _filter_report(storage.read("latest.json", {}) or {}, feats)
             return h._send(200, {"report": rep, "status": {k: scanner.status.get(k) for k in ("scanning", "progress", "last_watch")},
