@@ -103,3 +103,8 @@ Respaldo de la versión anterior: rama `main` (commit 34f6898) y etiqueta local 
 ## Agentes IA (pestaña nueva, rama feature/agentes-ia-tab)
 - Pestaña "Agentes IA": precio y velas en vivo (se refresca cada 10 s) de oro (PAXG), Bitcoin, Ethereum, Solana y XRP en 5 m, 15 m y 1 h, con cinco agentes de reglas (tendencia, momentum, MACD, volatilidad y zonas) que votan alcista, bajista o neutral.
 - Solo análisis sobre velas reales: sin operaciones, ganancias ni saldos simulados.
+
+## Day Trader: skills completas (rama feature/daytrader-11-skills)
+- Se vendorizan las skills de análisis del fork sarasophnuma14-source/day-trader-skill (MIT) en `radar/vendor_daytrader/` (commit en VENDOR.md): escáner, noticias, entrada, salida, simulación, tamaño, riesgo, analista y Congreso. `trader-broker` NO se incluye: la app nunca envía órdenes.
+- Pestaña Day Trader: botón "Analizar" por señal o ticker que encadena noticias → entrada → stop/objetivo → simulación → tamaño → riesgo → resultados trimestrales (se detiene si la entrada aún no se activó). Tarjeta "Congreso de EE. UU.".
+- Variables opcionales: `SEC_USER_AGENT` ("Tu Nombre tu@correo.com", la SEC lo pide), `DAYTRADER_BUDGET`, `DAYTRADER_MAX_LOSS`, `DAYTRADER_REPLAYS`.

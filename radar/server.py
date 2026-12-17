@@ -331,6 +331,12 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/daytrader":
             from . import daytrader
             return self._send(200, daytrader.state())
+        if p == "/api/daytrader/analysis":
+            from . import daytrader
+            return self._send(200, daytrader.analysis(q.get("symbol", "")))
+        if p == "/api/daytrader/congress":
+            from . import daytrader
+            return self._send(200, daytrader.congress())
         # /api/backtest se retiró del panel: el backtest solo corre en local (python -m radar.backtest).
         return self._send(404, {"error": "ruta desconocida"})
 
@@ -343,6 +349,15 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body() if body is None else body
         if b is None:
             return self._send(413, {"error": "petición demasiado grande"})
+        if p == "/api/daytrader/analyze":
+            from . import daytrader
+            sym = str((b or {}).get("symbol", "")).upper()
+            if not daytrader.SYM_RE.match(sym):
+                return self._send(400, {"error": "símbolo no válido"})
+            if daytrader.analysis_status["running"]:
+                return self._send(200, {"ok": False, "msg": "Ya hay un análisis en curso (" + daytrader.analysis_status["running"] + ")"})
+            threading.Thread(target=daytrader.analyze, args=(sym,), daemon=True).start()
+            return self._send(200, {"ok": True})
         if p == "/api/daytrader/scan":
             from . import daytrader
             if daytrader.status["scanning"]:
