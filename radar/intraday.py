@@ -11,7 +11,7 @@ from .quant import features
 INTERVALS = ("1m", "3m", "5m", "15m")
 MAX_SYMBOLS = 8
 MIN_SCORE = 78
-POLL_SECONDS = 60
+POLL_SECONDS = 15
 
 
 def _frame(symbol, interval):
