@@ -1,0 +1,44 @@
+name: Signals preview validation
+
+on:
+  push:
+    branches:
+      - feature/probability-levels-radar
+    paths:
+      - "web/signals-preview.html"
+      - "web/index.html"
+      - "tests/test_suite.py"
+      - "radar/**"
+      - "requirements.txt"
+      - ".github/workflows/signals-preview.yml"
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/probability-levels-radar
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install existing dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run Crypto Radar regression suite
+        run: python tests/test_suite.py
+      - name: Check preview JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          page = Path("web/signals-preview.html").read_text(encoding="utf-8")
+          match = re.search(r"<script>(.*?)</script>", page, re.S | re.I)
+          if not match:
+              raise SystemExit("No preview script found")
+          Path("/tmp/signals-preview.js").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/signals-preview.js
