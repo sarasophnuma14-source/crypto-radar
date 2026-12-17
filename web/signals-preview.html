@@ -24,6 +24,15 @@
 </div></div><h2 style="margin-top:14px">Evidencias del modelo</h2><div class="drivers" id="drivers"></div></section></div>
 <div class="lower"><section class="card"><h2>Niveles técnicos confirmados</h2><div class="levels" id="levels"><div class="muted">Calculando…</div></div><p class="notice">Los niveles son referencias analíticas, no instrucciones de trading ni órdenes.</p></section>
 <section class="card"><h2>Seguimiento de señales</h2><div class="tablewrap"><table><thead><tr><th>Hora</th><th>Activo</th><th>TF</th><th>Señal</th><th>Score</th><th>Estado</th></tr></thead><tbody id="history"><tr><td colspan="6" class="muted">Aún no hay señales registradas.</td></tr></tbody></table></div><p class="notice">Historial local de este navegador. Una señal se registra antes de conocer su resultado.</p></section></div>
+<div class="lower">
+<section class="card"><h2>Order Book Intelligence · Futures</h2><div class="levels">
+<div class="level"><small>Profundidad BID ±2%</small><b id="bidDepth">—</b></div>
+<div class="level"><small>Profundidad ASK ±2%</small><b id="askDepth">—</b></div>
+<div class="level"><small>Desequilibrio</small><b id="bookImbalance">—</b></div>
+<div class="level"><small>Spread estimado</small><b id="bookSpread">—</b></div>
+</div><p class="notice" id="bookStatus">Libro público de Binance USDⓈ-M. Instantánea, no flujo histórico.</p></section>
+<section class="card"><h2>Reversal Intelligence</h2><div class="signal"><strong id="reversalLabel">Evaluando agotamiento…</strong><div class="muted" id="reversalReason">Se requiere confirmación con velas cerradas.</div></div>
+<div class="metrics"><div class="metric"><small>Extensión vs EMA20</small><b id="reversalStretch">—</b></div><div class="metric"><small>RSI(14)</small><b id="reversalRsi">—</b></div><div class="metric"><small>Volumen relativo</small><b id="reversalVolume">—</b></div><div class="metric"><small>Momentum reciente</small><b id="reversalMomentum">—</b></div></div></section></div>
 <p class="notice">Sistema de señales. No ejecuta operaciones. No conecta credenciales privadas ni ofrece botones de compra/venta. Los scores son experimentales, no probabilidades calibradas ni promesas de rentabilidad. La información puede retrasarse o fallar.</p>
 </div>
 <script>
@@ -85,7 +94,7 @@ function render(data,meta){
  const rows=[["Tendencia EMA",z.trend>0?"Alcista":z.trend<0?"Bajista":"Mixta"],["Momentum RSI",z.mom>0?"Positivo":z.mom<0?"Negativo":"Neutro"],["Ruptura 20 velas",z.breakout>0?"Por encima":z.breakout<0?"Por debajo":"Sin ruptura"],["Volumen relativo",fmt(z.relVol)+"x"],["Extensión vs EMA20",fmt(z.stretch)+" ATR"]];
  $("drivers").innerHTML=rows.map(r=>'<div class="driver"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join("");
  $("levels").innerHTML='<div class="level"><small>Resistencia 20 velas</small><b>'+fmt(z.hi)+'</b></div><div class="level"><small>Soporte 20 velas</small><b>'+fmt(z.lo)+'</b></div><div class="level"><small>Máximo 40 velas</small><b>'+fmt(z.recentHigh)+'</b></div><div class="level"><small>Mínimo 40 velas</small><b>'+fmt(z.recentLow)+'</b></div>';
- draw(data,z);registerSignal(z,sym,tf,data.at(-1).t);evaluateHistory(data.at(-1));
+ draw(data,z);renderReversal(z,data);registerSignal(z,sym,tf,data.at(-1).t);evaluateHistory(data.at(-1));
 }
 function registerSignal(z,sym,tf,ts){
  const id=[sym,tf,ts,z.signal,z.direction].join("_");
@@ -102,9 +111,34 @@ function evaluateHistory(candle){
  if(changed)saveHistory(h);paintHistory();
 }
 function paintHistory(){const h=history();$("history").innerHTML=h.length?h.slice(0,20).map(x=>'<tr><td>'+time(x.at)+'</td><td>'+x.symbol+'</td><td>'+x.tf+'</td><td class="'+(x.direction==="LONG"?"up":"down")+'">'+x.direction+'</td><td>'+x.score+'%</td><td>'+x.state+'</td></tr>').join(""):'<tr><td colspan="6" class="muted">Aún no hay señales direccionales registradas.</td></tr>'}
+function renderReversal(z,data){
+ const last=data.at(-1),prev=data.at(-2),bull=last.c>last.o&&last.c>prev.c,bear=last.c<last.o&&last.c<prev.c;
+ const stretched=Math.abs(z.stretch)>=1.8, overbought=z.rsi>=68,oversold=z.rsi<=32;
+ let label="SIN GIRO CONFIRMADO",reason="No hay combinación suficiente de agotamiento y cambio de momentum.";
+ if(stretched&&overbought&&bear){label="POSIBLE REVERSIÓN BAJISTA";reason="Extensión alcista + RSI elevado + vela cerrada bajista."}
+ else if(stretched&&oversold&&bull){label="POSIBLE REBOTE ALCISTA";reason="Extensión bajista + RSI bajo + vela cerrada alcista."}
+ $("reversalLabel").textContent=label;$("reversalReason").textContent=reason;
+ $("reversalStretch").textContent=fmt(z.stretch)+" ATR";$("reversalRsi").textContent=fmt(z.rsi);
+ $("reversalVolume").textContent=fmt(z.relVol)+"x";$("reversalMomentum").textContent=bull?"Alcista":bear?"Bajista":"Mixto";
+}
+async function loadOrderBook(symbol){
+ const ids=["bidDepth","askDepth","bookImbalance","bookSpread"];
+ try{
+  const res=await fetch("https://fapi.binance.com/fapi/v1/depth?symbol="+encodeURIComponent(symbol)+"&limit=100",{cache:"no-store"});
+  if(!res.ok)throw new Error("HTTP "+res.status);
+  const b=await res.json(),mid=(+b.bids[0][0]+ +b.asks[0][0])/2,low=mid*.98,high=mid*1.02;
+  const bid=b.bids.reduce((s,l)=>s+(+l[0]>=low?+l[0]*+l[1]:0),0),ask=b.asks.reduce((s,l)=>s+(+l[0]<=high?+l[0]*+l[1]:0),0);
+  const imbalance=(bid-ask)/(bid+ask||1),spread=(+b.asks[0][0]- +b.bids[0][0])/mid*100;
+  $(ids[0]).textContent=fmt(bid);$(ids[1]).textContent=fmt(ask);$(ids[2]).textContent=(imbalance*100).toFixed(1)+"%";
+  $(ids[3]).textContent=spread.toFixed(4)+"%";
+  $("bookImbalance").className=imbalance>0.08?"up":imbalance<-.08?"down":"";
+  $("bookStatus").textContent="Actualizado "+new Date().toLocaleTimeString("es-CO")+" · snapshot público · "+(b.lastUpdateId||"");
+ }catch(e){ids.forEach(id=>$(id).textContent="N/D");$("bookStatus").textContent="Libro no disponible: "+e.message}
+}
 async function load(){
  if(busy)return;busy=true;$("refresh").disabled=true;$("status").className="status";$("status").textContent="Consultando mercado público…";
  const sym=$("symbol").value,tf=$("tf").value;
+ loadOrderBook(sym);
  try{
   const url="https://fapi.binance.com/fapi/v1/klines?symbol="+encodeURIComponent(sym)+"&interval="+encodeURIComponent(tf)+"&limit=220";
   const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error("Binance respondió HTTP "+res.status);
