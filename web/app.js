@@ -197,7 +197,7 @@ async function refresh(){
   $("#sideFoot").innerHTML = `Último escaneo: <b>${rep.at ? ago(rep.at) : "nunca"}</b><br>Próximo: ${when(STATE.next_scan)}${STATE.version ? `<br>Versión ${esc(STATE.version)}` : ""}`;
   $("#empty").classList.toggle("hidden", !!rep.at);
   if (rep.at) { renderDash(rep); renderEarly(rep); renderMarket(rep); renderBreakouts(rep); }
-  try { const al = await api("/api/alerts"); if (Array.isArray(al)) { setCount(VIEW === "alerts" ? 0 : al.filter(a => a.at > lastAlertSeen).length); renderDashAlerts(al); } } catch (e) {}
+  try { const intra = await api("/api/intraday"); renderIntraday(intra); } catch (e) {}\n  try { const al = await api("/api/alerts"); if (Array.isArray(al)) { setCount(VIEW === "alerts" ? 0 : al.filter(a => a.at > lastAlertSeen).length); renderDashAlerts(al); } } catch (e) {}
 }
 function setStatus(cls, txt){ const s = $("#status"); s.className = "status " + cls; s.querySelector("span").textContent = txt; s.title = txt; }
 
@@ -235,6 +235,20 @@ function oppCard(r){
     ${act(r.action)}
     <div class="lv"><div><span>Entrada</span><b>${px(r.entry_low)}–${px(r.entry_high)}</b></div><div><span>Stop</span><b class="neg">${px(r.stop)}</b></div><div><span>TP2</span><b class="pos">${px(r.tp2)}</b></div><div><span>R/B</span><b>${num(r.rr)}</b></div></div>
   </button>`;
+}
+function renderIntraday(data){
+  const rows = data?.signals || [];
+  $("#intradayUpdated").textContent = data?.at ? "Actualizado " + ago(new Date(data.at * 1000).toISOString()) : "Sin datos";
+  if (!rows.length) {
+    $("#intradaySignals").innerHTML = '<p class="note">Sin señales con consenso suficiente. El radar sigue vigilando; no fuerza entradas.</p>';
+    return;
+  }
+  $("#intradaySignals").innerHTML = '<div class="tbl"><table><thead><tr><th>Activo</th><th>Dirección</th><th>Score técnico</th><th>Precio</th><th>RSI 1m</th><th>Vol. relativo</th><th>Consenso</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td class="sym">' + esc(r.symbol) + 'USDT</td><td>' + (r.side === "LONG" ? '<span class="pos">LONG</span>' : '<span class="neg">SHORT</span>') +
+    '</td><td>' + sc(r.score) + '</td><td>' + px(r.price) + '</td><td>' + num(r.rsi_1m) +
+    '</td><td>' + (r.relative_volume_1m == null ? "—" : "×" + num(r.relative_volume_1m, 2)) +
+    '</td><td>' + esc(Object.entries(r.consensus || {}).map(([k,v]) => k + ":" + v).join(" · ")) + '</td></tr>').join("") +
+    '</tbody></table></div><p class="note">Score técnico heurístico, no probabilidad calibrada. Confirmación al cierre; comprobar liquidez y riesgo.</p>';
 }
 function renderDashAlerts(al){
   $("#dashAlerts").innerHTML = al.length ? al.slice(0, 5).map(a => `<div class="mini-al"><b>${esc(a.symbol)}</b> · ${esc(a.label)} <span class="muted">${ago(a.at)}</span></div>`).join("") : `<p class="note">Sin alertas todavía.</p>`;
