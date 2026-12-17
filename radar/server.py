@@ -257,6 +257,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("index.html")
         if p.startswith("/static/"):
             return self._static(p[len("/static/"):])
+        if p == "/api/intraday":
+            return self._send(200, storage.read("intraday.json", {}) or {})
         if p == "/api/state":
             rep = storage.read("latest.json", {}) or {}
             return self._send(200, {"report": rep, "status": scanner.status, "next_scan": next_scan_time().isoformat(),
