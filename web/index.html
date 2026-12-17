@@ -45,7 +45,9 @@
       <button data-view="breakouts"><i data-ic="up"></i>Rupturas</button>
       <button data-view="memes"><i data-ic="bolt"></i>Memecoins</button>
     <button data-view="daytrader"><i data-ic="up"></i>Day Trader</button>
+    <button data-view="agents"><i data-ic="target"></i>Agentes IA</button>
       <button data-view="daytrader"><i data-ic="up"></i>Day Trader</button>
+      <button data-view="agents"><i data-ic="target"></i>Agentes IA</button>
       <button data-view="exits"><i data-ic="down"></i>Salidas</button>
       <button data-view="portfolio"><i data-ic="wallet"></i>Cartera</button>
       <button data-view="backtest"><i data-ic="history"></i>Backtesting</button>
@@ -196,6 +198,25 @@
         </div>
         <div class="tbl"><table id="dtTable"></table></div>
         <p class="note">Solo información sobre acciones de EE. UU.; no se envía ninguna orden y no es asesoría financiera. Los datos de Yahoo llegan con retraso.</p>
+      </section>
+
+      <!-- AGENTES IA (oro y cripto, velas reales) -->
+      <section class="view" id="v-agents">
+        <div class="ag-top">
+          <div class="ag-tabs" id="agSyms" role="tablist" aria-label="Activo"></div>
+          <div class="ag-tabs" id="agInt" role="tablist" aria-label="Intervalo"></div>
+        </div>
+        <div class="card ag-panel">
+          <div class="ag-head"><span class="muted" id="agName"></span><span class="ag-live" id="agLive">EN VIVO</span></div>
+          <div class="ag-price" id="agPrice">—</div>
+          <div class="ag-chg" id="agChg"></div>
+          <canvas id="agChart" class="ag-chart" aria-label="Velas del activo seleccionado"></canvas>
+        </div>
+        <div class="card ag-panel">
+          <div class="ag-head"><h3 class="h3">Agentes de reglas</h3><span class="ag-cons" id="agCons"></span></div>
+          <div id="agList"></div>
+        </div>
+        <p class="note" id="agNote"></p>
       </section>
 
       <!-- 11. CONFIGURACIÓN -->

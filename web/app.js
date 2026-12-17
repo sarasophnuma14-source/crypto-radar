@@ -114,10 +114,10 @@ function ask({title, text, input = false, placeholder = "", ok = "Aceptar"}){
 
 
 /* ---------- Navegación (11 secciones) ---------- */
-const TITLES = {dash: "Dashboard", early: "Oportunidades tempranas", market: "Mercado", breakouts: "Rupturas", memes: "Memecoins", daytrader: "Day Trader",
+const TITLES = {dash: "Dashboard", early: "Oportunidades tempranas", market: "Mercado", breakouts: "Rupturas", memes: "Memecoins", daytrader: "Day Trader", agents: "Agentes IA",
   exits: "Salidas", portfolio: "Cartera", backtest: "Backtesting", perf: "Rendimiento", alerts: "Alertas", settings: "Configuración"};
-const MORE = ["market", "breakouts", "memes", "daytrader", "exits", "backtest", "perf", "settings"];
-const LOADERS = {alerts: loadAlerts, portfolio: loadPositions, exits: loadPositions, memes: loadMemes, daytrader: loadDayTrader, perf: loadJournal,
+const MORE = ["market", "breakouts", "memes", "daytrader", "agents", "exits", "backtest", "perf", "settings"];
+const LOADERS = {alerts: loadAlerts, portfolio: loadPositions, exits: loadPositions, memes: loadMemes, daytrader: loadDayTrader, agents: loadAgents, perf: loadJournal,
   settings: loadSettings, backtest: loadBacktest};
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-view]"); if (!b) return;
@@ -394,6 +394,54 @@ function drawChart(cv, c, p){
 const AK = {"PRE-EXPLOSION": ["target", "k-amb"], "BREAKOUT CONFIRMATION": ["up", "k-gain"], "ENTRY ZONE REACHED": ["target", "k-amb"], "STOP LOSS WARNING": ["warn", "k-amb"],
   "STOP LOSS HIT": ["stop", "k-stop"], "TAKE PROFIT REACHED": ["coin", "k-gain"], "DISTRIBUTION DETECTED": ["down", "k-stop"], "RISK": ["warn", "k-stop"], "EXIT": ["down", "k-stop"],
   "MARKET REGIME CHANGE": ["globe", "k-info"], "DAILY SUMMARY": ["info", "k-info"], "WEEKLY SUMMARY": ["info", "k-info"], "SYSTEM": ["info", "k-info"]};
+const AG = {sym: "PAXGUSDT", int: "5m", timer: null, last: null};
+const AG_SYMS = {PAXGUSDT: "Oro", BTCUSDT: "Bitcoin", ETHUSDT: "Ethereum", SOLUSDT: "Solana", XRPUSDT: "XRP"};
+function agTabs(){
+  $("#agSyms").innerHTML = Object.entries(AG_SYMS).map(([k, v]) => `<button type="button" class="${k === AG.sym ? "on" : ""}" data-ag-sym="${k}">${v}</button>`).join("");
+  $("#agInt").innerHTML = ["5m", "15m", "1h"].map(k => `<button type="button" class="${k === AG.int ? "on" : ""}" data-ag-int="${k}">${k}</button>`).join("");
+}
+document.addEventListener("click", e => {
+  const s = e.target.closest("[data-ag-sym]"), i = e.target.closest("[data-ag-int]");
+  if (!s && !i) return;
+  if (s) AG.sym = s.dataset.agSym; if (i) AG.int = i.dataset.agInt;
+  loadAgents();
+});
+function agDraw(c){
+  const cv = $("#agChart"), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (!r.width || !c?.length) return;
+  cv.width = r.width * d; cv.height = r.height * d;
+  const g = cv.getContext("2d"); g.scale(d, d);
+  const hi = Math.max(...c.map(x => x[2])), lo = Math.min(...c.map(x => x[3])), pad = (hi - lo) * 0.08 || 1;
+  const y = v => r.height - ((v - lo + pad) / (hi - lo + 2 * pad)) * r.height, w = r.width / c.length;
+  g.strokeStyle = "rgba(240,174,69,.12)"; g.lineWidth = 1;
+  for (let k = 1; k < 4; k++) { const yy = r.height * k / 4; g.beginPath(); g.moveTo(0, yy); g.lineTo(r.width, yy); g.stroke(); }
+  c.forEach((x, i) => {
+    const up = x[4] >= x[1], col = up ? "#5FBF92" : "#E07A6B", cx = i * w + w / 2;
+    g.strokeStyle = g.fillStyle = col;
+    g.beginPath(); g.moveTo(cx, y(x[2])); g.lineTo(cx, y(x[3])); g.stroke();
+    g.fillRect(cx - Math.max(w * 0.3, 1), Math.min(y(x[1]), y(x[4])), Math.max(w * 0.6, 2), Math.max(Math.abs(y(x[1]) - y(x[4])), 1));
+  });
+  const last = c[c.length - 1][4]; g.strokeStyle = "#F0AE45"; g.setLineDash([4, 4]);
+  g.beginPath(); g.moveTo(0, y(last)); g.lineTo(r.width, y(last)); g.stroke(); g.setLineDash([]);
+}
+async function loadAgents(){
+  agTabs(); clearTimeout(AG.timer);
+  let d; try { d = await api("/api/agents?symbol=" + AG.sym + "&interval=" + AG.int); }
+  catch (e) { $("#agPrice").textContent = "—"; $("#agNote").textContent = "No se pudieron leer las velas ahora; reintento en unos segundos."; }
+  if (d) {
+    AG.last = d;
+    const f = v => v.toLocaleString("en-US", {minimumFractionDigits: v < 10 ? 4 : 2, maximumFractionDigits: v < 10 ? 4 : 2});
+    $("#agName").textContent = d.name + " · velas de " + d.interval + (d.source ? " · " + d.source : "");
+    $("#agPrice").textContent = "$" + f(d.price);
+    $("#agChg").innerHTML = d.change_pct == null ? "" : `<span class="${d.change_pct >= 0 ? "pos" : "neg"}">${d.change_pct >= 0 ? "+" : ""}${d.change_pct}%</span> <span class="muted">en las últimas 24 velas</span>`;
+    const cls = {alcista: "pos", bajista: "neg", neutral: "muted"};
+    $("#agCons").innerHTML = `<span class="${d.consensus === "alcista" ? "pos" : d.consensus === "bajista" ? "neg" : "muted"}">${esc(d.consensus)}</span> · ${d.counts.alcista} alcistas / ${d.counts.bajista} bajistas / ${d.counts.neutral} neutrales`;
+    $("#agList").innerHTML = d.agents.map(a => `<div class="ag-row"><div><b>${esc(a.agent)}</b><div class="note">${esc(a.rule)}</div></div><div class="ag-det">${esc(a.detail)}</div><div class="ag-vote ${cls[a.vote]}">${esc(a.vote)}</div></div>`).join("");
+    $("#agNote").textContent = d.note; agDraw(d.candles);
+  }
+  if (VIEW === "agents") AG.timer = setTimeout(loadAgents, 10000);
+}
+window.addEventListener("resize", () => { if (VIEW === "agents" && AG.last) agDraw(AG.last.candles); });
 async function loadDayTrader(){
   let d; try { d = await api("/api/daytrader"); } catch (e) { $("#dtInfo").textContent = "No se pudo cargar el escáner."; return; }
   const n = v => typeof v === "number" ? v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "N/D";
