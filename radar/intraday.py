@@ -104,10 +104,8 @@ def scan(settings=None):
                    f"RSI 1m {last['rsi']} · volumen relativo 1m "
                    f"{last['rel_volume'] if last['rel_volume'] is not None else 'N/D'}x\n"
                    f"Confirmada al cierre de vela 1m. Verifica spread, liquidez y stop antes de actuar.")
-            before = len(storage.read("alerts.json", []) or [])
-            alerts.emit(settings, kind, base, msg, extra=signal, dedupe_hours=0.5)
-            after = len(storage.read("alerts.json", []) or [])
-            emitted += int(after > before)
+            created = alerts.emit(settings, kind, base, msg, extra=signal, dedupe_hours=0.5)
+            emitted += int(created is not None)
         except Exception as exc:
             errors.append(f"{base}: {str(exc)[:120]}")
     state = {"at": time.time(), "symbols": symbols, "signals": results,
