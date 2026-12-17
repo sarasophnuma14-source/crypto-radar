@@ -197,6 +197,18 @@
           <div class="row"><button class="btn" type="button" id="dtScanBtn">Escanear ahora</button><span class="msg" id="dtMsg"></span></div>
         </div>
         <div class="tbl"><table id="dtTable"></table></div>
+        <div class="card">
+          <h3 class="h3">Analizar una acción</h3>
+          <p class="note">Encadena las skills: noticias → ¿ya se activó la entrada? → stop y objetivo → simulación de 10.000 sesiones → tamaño de posición → chequeo de riesgo → resultados trimestrales. Solo informativo, no envía órdenes.</p>
+          <div class="row"><input id="dtSym" type="text" maxlength="7" placeholder="TSLA" autocomplete="off" aria-label="Símbolo" style="max-width:120px;text-transform:uppercase"><button class="btn" type="button" id="dtAnalyzeBtn">Analizar</button><span class="msg" id="dtAMsg"></span></div>
+          <div id="dtAnalysis"></div>
+        </div>
+        <div class="card">
+          <h3 class="h3">Congreso de EE. UU.</h3>
+          <p class="note">Últimas declaraciones de operaciones de Nancy Pelosi ante la Cámara de Representantes (se publican con retraso).</p>
+          <div class="row"><button class="btn" type="button" id="dtCongBtn">Ver declaraciones</button></div>
+          <pre class="pre" id="dtCong"></pre>
+        </div>
         <p class="note">Solo información sobre acciones de EE. UU.; no se envía ninguna orden y no es asesoría financiera. Los datos de Yahoo llegan con retraso.</p>
       </section>
 

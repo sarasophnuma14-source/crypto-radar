@@ -452,9 +452,28 @@ async function loadDayTrader(){
   const rows = (d.signals || []).slice().reverse();
   $("#dtTable").innerHTML = rows.length
     ? `<tr><th>Hora</th><th>Acción</th><th>Precio</th><th>Rango apertura</th><th>Sobre el techo</th></tr>` + rows.map(r =>
-        `<tr><td>${esc(r.bar || "")}</td><td><b>${esc(r.symbol)}</b></td><td>$${n(r.price)}</td><td>${n(r.or_low)} – ${n(r.or_high)}</td><td>${esc(r.pct_over)}%</td></tr>`).join("")
+        `<tr><td>${esc(r.bar || "")}</td><td><b>${esc(r.symbol)}</b> <button class="linkbtn small" type="button" data-dt-an="${esc(r.symbol)}">Analizar</button></td><td>$${n(r.price)}</td><td>${n(r.or_low)} – ${n(r.or_high)}</td><td>${esc(r.pct_over)}%</td></tr>`).join("")
     : `<tr><td class="note">Sin señales hoy todavía.</td></tr>`;
 }
+let DT_POLL = null;
+async function dtShowAnalysis(sym){
+  clearTimeout(DT_POLL);
+  let d; try { d = await api("/api/daytrader/analysis?symbol=" + encodeURIComponent(sym)); } catch (e) { return; }
+  const box = $("#dtAnalysis");
+  if (!d.steps?.length && d.done == null) { box.innerHTML = ""; return; }
+  box.innerHTML = `<h4 class="h3" style="margin-top:12px">${esc(d.symbol)}</h4>` + d.steps.map(x => `<details open><summary><b>${esc(x.name)}</b></summary><pre class="pre">${esc(x.text)}</pre></details>`).join("")
+    + (d.stopped ? `<p class="note amb">${esc(d.stopped)}</p>` : "") + (d.done === false || d.running === d.symbol ? `<p class="note">Analizando…</p>` : "");
+  if ((d.done === false || d.running === d.symbol) && VIEW === "daytrader") DT_POLL = setTimeout(() => dtShowAnalysis(sym), 3000);
+}
+async function dtAnalyze(sym){
+  sym = String(sym || "").trim().toUpperCase(); if (!sym) return;
+  $("#dtSym").value = sym;
+  try { const r = await post("/api/daytrader/analyze", {symbol: sym}); $("#dtAMsg").textContent = r.ok ? "" : (r.msg || r.error || "No se pudo analizar"); } catch (e) { return; }
+  dtShowAnalysis(sym);
+}
+$("#dtAnalyzeBtn").onclick = () => dtAnalyze($("#dtSym").value);
+document.addEventListener("click", e => { const b = e.target.closest("[data-dt-an]"); if (b) dtAnalyze(b.dataset.dtAn); });
+$("#dtCongBtn").onclick = async () => { $("#dtCong").textContent = "Cargando…"; try { $("#dtCong").textContent = (await api("/api/daytrader/congress")).text; } catch (e) { $("#dtCong").textContent = "No se pudo cargar."; } };
 $("#dtScanBtn").onclick = async () => {
   try { const r = await post("/api/daytrader/scan"); toast(r.ok ? "Escaneando…" : (r.msg || r.error || "No se pudo escanear")); setTimeout(loadDayTrader, 20000); } catch (e) {}
 };
