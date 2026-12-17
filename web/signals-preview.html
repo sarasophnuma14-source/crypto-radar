@@ -41,7 +41,7 @@ function calc(data){
  const tr=[];for(let i=1;i<n;i++)tr.push(Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
  const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,tr.length);
  let gains=0,loss=0;for(let i=n-14;i<n;i++){let d=c[i]-c[i-1];if(d>0)gains+=d;else loss-=d}
- const rsi=100-100/(1+(gains/14)/(loss/14||1e-9));
+ const avgGain=gains/14,avgLoss=loss/14;const rsi=avgLoss===0?(avgGain===0?50:100):avgGain===0?0:100-100/(1+avgGain/avgLoss);
  const volAvg=v.slice(-21,-1).reduce((a,b)=>a+b,0)/20, relVol=volAvg?v[n-1]/volAvg:1;
  const hi=Math.max(...h.slice(-21,-1)),lo=Math.min(...l.slice(-21,-1));
  const trend=(e20>e50?1:0)+(e50>e200?1:0)-(e20<e50?1:0)-(e50<e200?1:0);
@@ -54,7 +54,7 @@ function calc(data){
  let neutral=Math.max(10,100-up-down);const total=up+down+neutral;
  up=Math.round(up/total*100);down=Math.round(down/total*100);neutral=100-up-down;
  const direction=up>=down?"LONG":"SHORT", score=Math.max(up,down),diff=Math.abs(up-down);
- const signal=score>=58&&diff>=18?(score>=68?"CONFIRMED":"PENDING_CONFIRMATION"):"NEUTRAL";
+ const aligned=direction==="LONG"?(trend>0&&mom>0||breakout>0):(trend<0&&mom<0||breakout<0);const signal=score>=68&&diff>=18&&aligned?"CONFIRMED":score>=58&&diff>=18?"PENDING_CONFIRMATION":"NEUTRAL";
  const recentHigh=Math.max(...h.slice(-40)),recentLow=Math.min(...l.slice(-40));
  const stop=direction==="LONG"?Math.min(e20,p-1.25*atr):Math.max(e20,p+1.25*atr);
  const t1=direction==="LONG"?p+1.5*atr:p-1.5*atr,t2=direction==="LONG"?p+2.5*atr:p-2.5*atr;
@@ -85,7 +85,7 @@ function render(data,meta){
  const rows=[["Tendencia EMA",z.trend>0?"Alcista":z.trend<0?"Bajista":"Mixta"],["Momentum RSI",z.mom>0?"Positivo":z.mom<0?"Negativo":"Neutro"],["Ruptura 20 velas",z.breakout>0?"Por encima":z.breakout<0?"Por debajo":"Sin ruptura"],["Volumen relativo",fmt(z.relVol)+"x"],["Extensión vs EMA20",fmt(z.stretch)+" ATR"]];
  $("drivers").innerHTML=rows.map(r=>'<div class="driver"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join("");
  $("levels").innerHTML='<div class="level"><small>Resistencia 20 velas</small><b>'+fmt(z.hi)+'</b></div><div class="level"><small>Soporte 20 velas</small><b>'+fmt(z.lo)+'</b></div><div class="level"><small>Máximo 40 velas</small><b>'+fmt(z.recentHigh)+'</b></div><div class="level"><small>Mínimo 40 velas</small><b>'+fmt(z.recentLow)+'</b></div>';
- draw(data,z);registerSignal(z,sym,tf,data.at(-1).t);evaluateHistory(data.at(-1).c);
+ draw(data,z);registerSignal(z,sym,tf,data.at(-1).t);evaluateHistory(data.at(-1));
 }
 function registerSignal(z,sym,tf,ts){
  const id=[sym,tf,ts,z.signal,z.direction].join("_");
@@ -93,11 +93,12 @@ function registerSignal(z,sym,tf,ts){
  if(z.signal!=="NEUTRAL"){h.unshift({id,at:Date.now(),symbol:sym,tf,direction:z.direction,score:z.score,entry:z.p,stop:z.stop,target:z.t1,state:z.signal,createdCandle:ts});saveHistory(h)}
  paintHistory();
 }
-function evaluateHistory(price){
+function evaluateHistory(candle){
  let h=history(),changed=false;const now=Date.now();
- h=h.map(x=>{if(!["CONFIRMED","PENDING_CONFIRMATION"].includes(x.state))return x;
- const hit=x.direction==="LONG"?price>=x.target:price<=x.target,invalid=x.direction==="LONG"?price<=x.stop:price>=x.stop;
- if(hit||invalid||now-x.at>24*3600e3){x.state=hit?"TARGET_HIT":invalid?"INVALIDATED":"EXPIRED";x.finalPrice=price;x.closedAt=now;changed=true}return x});
+ h=h.map(x=>{if(!["CONFIRMED","PENDING_CONFIRMATION"].includes(x.state)||candle.t<=x.createdCandle)return x;
+ const hit=x.direction==="LONG"?candle.h>=x.target:candle.l<=x.target,invalid=x.direction==="LONG"?candle.l<=x.stop:candle.h>=x.stop;
+ if(hit&&invalid){x.state="AMBIGUOUS_BOTH_LEVELS";x.finalPrice=candle.c;x.closedAt=now;changed=true}
+ else if(hit||invalid||now-x.at>24*3600e3){x.state=hit?"TARGET_HIT":invalid?"INVALIDATED":"EXPIRED";x.finalPrice=candle.c;x.closedAt=now;changed=true}return x});
  if(changed)saveHistory(h);paintHistory();
 }
 function paintHistory(){const h=history();$("history").innerHTML=h.length?h.slice(0,20).map(x=>'<tr><td>'+time(x.at)+'</td><td>'+x.symbol+'</td><td>'+x.tf+'</td><td class="'+(x.direction==="LONG"?"up":"down")+'">'+x.direction+'</td><td>'+x.score+'%</td><td>'+x.state+'</td></tr>').join(""):'<tr><td colspan="6" class="muted">Aún no hay señales direccionales registradas.</td></tr>'}
