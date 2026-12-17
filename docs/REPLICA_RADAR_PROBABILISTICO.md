@@ -103,3 +103,38 @@ La pantalla filmada muestra también cotizaciones de un mercado de predicción (
 5. Toda predicción se registra antes de conocer su resultado.
 6. La interfaz diferencia score, consenso, confirmación y resultado.
 7. Integración de cotizaciones externas es opcional, de solo lectura y aislada del motor Binance.
+
+
+## G. Restricción funcional no negociable: SOLO SEÑALES, CERO EJECUCIÓN
+
+Crypto Radar es un sistema de análisis, generación, seguimiento y evaluación de señales. **No es un bot de trading y no debe enviar, crear, modificar ni cancelar órdenes.** Esta restricción prevalece sobre cualquier referencia visual de terceros y sobre cualquier configuración futura.
+
+### Permitido
+- Consumir datos públicos de mercado en modo lectura.
+- Calcular y publicar señales LONG / SHORT / NEUTRAL (la dirección es informativa, no una orden).
+- Mostrar precio de referencia, zona de entrada teórica, invalidación/stop técnico y objetivos teóricos, siempre etiquetados como niveles analíticos.
+- Seguir la evolución de la señal y marcar confirmada, invalidada, objetivo alcanzado o expirada.
+- Enviar alertas informativas por Telegram.
+- Ejecutar backtests, replay y paper tracking internos sin conectividad de ejecución a un broker.
+
+### Prohibido
+- Enviar órdenes de mercado, límite, stop, take-profit u órdenes condicionadas a Binance, Kalshi o cualquier broker/exchange.
+- Crear, editar, cancelar o cerrar órdenes o posiciones.
+- Activar copy trading, auto-trading, ejecución delegada o endpoints de trading.
+- Solicitar, almacenar o leer API keys, secretos o permisos de trading/retiro.
+- Incluir botones de Comprar, Vender, Long, Short, Cerrar posición o cualquier control que ejecute una operación.
+- Implementar un adaptador de ejecución, incluso si está etiquetado como PAPER/LIVE, o dejar una ruta LIVE latente.
+
+### Arquitectura y controles obligatorios
+1. El adaptador de mercado será estrictamente de solo lectura y usará únicamente endpoints públicos.
+2. No habrá módulo de ejecución, broker u order manager ni cliente autenticado con permisos de trading.
+3. Las rutas API solo expondrán datos, señales, historial, métricas y configuración de alertas; ninguna ruta aceptará instrucciones de órdenes.
+4. Las referencias de entrada, stop e objetivos se nombrarán en UI y API como niveles analíticos/referenciales, nunca como órdenes.
+5. Telegram solo enviará mensajes; no procesará comandos que abran, cierren o modifiquen operaciones.
+6. Añadir tests estáticos y de integración que fallen si aparecen llamadas a endpoints de órdenes, métodos create/cancel order, credenciales privadas o controles de ejecución.
+7. La configuración debe mantener ejecución deshabilitada por diseño, no solo mediante un flag configurable.
+8. README, documentación, UI y mensajes de Telegram deben declarar claramente: “Sistema de señales. No ejecuta operaciones”.
+9. No conectar mercados de predicción externos para comprar/vender contratos; cualquier dato externo futuro será solo lectura.
+10. La aceptación de cada PR requiere demostrar que no existe camino técnico desde la interfaz, API, Telegram o backend hacia la ejecución de órdenes.
+
+**Criterio de rechazo:** cualquier cambio que introduzca capacidad de enviar órdenes, aunque esté desactivada por defecto, se rechaza. El producto termina en la señal y su evaluación.
