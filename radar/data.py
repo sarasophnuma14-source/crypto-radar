@@ -275,7 +275,7 @@ def binance_symbols(quote="USDT"):
     raise RuntimeError(" | ".join(errs))
 
 
-INTERVAL_MS = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
+INTERVAL_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000, "1w": 604_800_000}
 
 
 def drop_open_candle(k, interval, now_ms=None):
