@@ -96,7 +96,7 @@ def handle(h, method):
         if p == "/api/settings":
             if not user["is_admin"]:
                 return h._send(200, auth.public(user)["settings"])
-        if p in ("/api/alerts", "/api/journal", "/api/candles", "/api/history", "/api/scans", "/api/settings", "/api/memes/radar", "/api/daytrader"):
+        if p in ("/api/alerts", "/api/journal", "/api/candles", "/api/history", "/api/scans", "/api/settings", "/api/memes/radar", "/api/daytrader", "/api/agents"):
             if p == "/api/memes/radar" and not feats["memes"]:
                 return h._send(402, {"error": "El radar de memecoins está disponible en el plan Pro"})
             return h._get_single(skip_auth=True)

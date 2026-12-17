@@ -284,3 +284,20 @@ legend,.adv summary{font:600 1rem var(--display);padding:0;margin-bottom:12px;fl
 tr.locked td{opacity:.55}
 #account,#userSet,#adminBox{display:grid;gap:12px}
 @media (max-width:760px){.lockbar{margin:10px 16px 0}.grid2{grid-template-columns:1fr}}
+
+.ag-top{display:grid;gap:8px;margin-bottom:12px}
+.ag-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.ag-tabs button{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--muted)}
+.ag-tabs button.on{border-color:var(--amber);color:var(--amber)}
+.ag-panel{border-color:rgba(240,174,69,.35);margin-bottom:12px}
+.ag-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ag-live{font-size:.72rem;color:var(--stop);font-weight:600;letter-spacing:.08em}
+.ag-price{font:600 2rem var(--display);color:var(--amber);margin-top:4px}
+.ag-chg{margin-bottom:8px}
+.ag-chart{width:100%;height:220px;display:block}
+.ag-cons{font-size:.85rem}
+.ag-row{display:grid;grid-template-columns:1.2fr 1.4fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ag-row:last-child{border-bottom:0}
+.ag-det{font-size:.82rem;color:var(--muted)}
+.ag-vote{font-weight:600;text-transform:uppercase;font-size:.78rem;letter-spacing:.05em}
+@media (max-width:760px){.ag-row{grid-template-columns:1fr auto}.ag-det{grid-column:1/-1;order:3}}

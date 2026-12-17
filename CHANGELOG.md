@@ -99,3 +99,7 @@ Respaldo de la versión anterior: rama `main` (commit 34f6898) y etiqueta local 
 - Pestaña "Day Trader": escáner en vivo de rupturas del rango de apertura (ORB) en ~50 acciones líquidas de EE. UU., cada 5 min en horario de mercado (lun–vie 9:45–15:30 ET). Envía las señales nuevas por Telegram (si está configurado) y las muestra en el panel.
 - Solo informativo: sin broker ni órdenes. Se desactiva con `DAYTRADER=0`; lista propia con `DAYTRADER_SYMBOLS`.
 - Escáner vendorizado de https://github.com/Jakeschincariol/day-trader-skill (MIT) en `radar/vendor_daytrader/`.
+
+## Agentes IA (pestaña nueva, rama feature/agentes-ia-tab)
+- Pestaña "Agentes IA": precio y velas en vivo (se refresca cada 10 s) de oro (PAXG), Bitcoin, Ethereum, Solana y XRP en 5 m, 15 m y 1 h, con cinco agentes de reglas (tendencia, momentum, MACD, volatilidad y zonas) que votan alcista, bajista o neutral.
+- Solo análisis sobre velas reales: sin operaciones, ganancias ni saldos simulados.

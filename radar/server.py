@@ -317,6 +317,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, paper_report(q.get("name")))
         if p == "/api/public/status":
             return self._send(200, {"version": __version__, "accounts": False, "sales_url": os.environ.get("SALES_URL")})
+        if p == "/api/agents":
+            from . import agents
+            try:
+                return self._send(200, agents.snapshot(q.get("symbol", "PAXGUSDT"), q.get("interval", "5m")))
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                return self._send(502, {"error": "no se pudieron leer las velas: " + str(e)[:160]})
         if p == "/api/memes/radar":
             from . import meme_radar
             return self._send(200, meme_radar.state())
