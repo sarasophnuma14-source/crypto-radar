@@ -26,7 +26,8 @@ LABELS = {
     "PRE-EXPLOSION": "Pre-explosión detectada", "RISK": "Riesgo elevado", "EXIT": "Decisión de salida",
     "DAILY SUMMARY": "Resumen diario", "WEEKLY SUMMARY": "Resumen semanal",
     "MEME BREAKOUT": "Memecoin: ruptura con volumen", "MEME STOP": "Memecoin: stop tocado",
-    "MEME TARGET": "Memecoin: objetivo +60% alcanzado", "MEME TIME EXIT": "Memecoin: salida por tiempo (5 días)",\n    "INTRADAY LONG": "Señal intradía LONG", "INTRADAY SHORT": "Señal intradía SHORT",
+    "MEME TARGET": "Memecoin: objetivo +60% alcanzado", "MEME TIME EXIT": "Memecoin: salida por tiempo (5 días)",
+    "INTRADAY LONG": "Señal intradía LONG", "INTRADAY SHORT": "Señal intradía SHORT",
 }
 
 
