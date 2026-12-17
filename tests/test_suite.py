@@ -1111,5 +1111,35 @@ print("PG_OK", db.backend())
         self.assertIn("PG_OK postgresql", r.stdout, r.stderr[-2000:])
 
 
+
+# ================================================================== 18. Preview de señales (solo lectura, sin ejecución)
+class T18_SignalPreview(unittest.TestCase):
+    def test_preview_exists_and_is_linked(self):
+        page = (ROOT / "web" / "signals-preview.html").read_text("utf-8")
+        index = (ROOT / "web" / "index.html").read_text("utf-8")
+        self.assertIn("signals-preview.html", index)
+        self.assertIn("Sistema de señales. No ejecuta operaciones", page)
+
+    def test_preview_uses_public_market_data_and_closed_candles(self):
+        page = (ROOT / "web" / "signals-preview.html").read_text("utf-8")
+        self.assertIn("https://fapi.binance.com/fapi/v1/klines", page)
+        self.assertIn("filter(k=>k.closeTime<now)", page)
+        self.assertIn("CONFIRMED", page)
+        self.assertIn("PENDING_CONFIRMATION", page)
+
+    def test_preview_has_no_order_execution_surface(self):
+        import re
+        page = (ROOT / "web" / "signals-preview.html").read_text("utf-8")
+        forbidden = re.compile(r"/api/(?:order|orders)|createOrder|cancelOrder|newOrder|apiKey|secretKey|/fapi/v1/order", re.I)
+        self.assertIsNone(forbidden.search(page))
+        self.assertNotIn("type=\"password\"", page)
+        self.assertNotIn("Comprar", page)
+        self.assertNotIn("Vender", page)
+
+    def test_preview_signal_scores_are_normalized(self):
+        page = (ROOT / "web" / "signals-preview.html").read_text("utf-8")
+        self.assertIn("neutral=100-up-down", page)
+        self.assertIn("Math.round(up/total*100)", page)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2 if "-v" in sys.argv else 1, argv=[sys.argv[0]] + [a for a in sys.argv[1:] if a != "-v"])
