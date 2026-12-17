@@ -23,3 +23,9 @@ La página consulta velas públicas de Binance USDⓈ-M Futures desde el navegad
 **Sistema de señales. No ejecuta operaciones.** Solo utiliza endpoints públicos de consulta. No solicita credenciales privadas, no contiene rutas ni adaptadores de órdenes y no conecta a brokers para ejecutar. Los niveles de entrada, invalidación y objetivos son referencias analíticas. Los scores son experimentales y no probabilidades calibradas.
 
 El historial de esta primera preview queda en el almacenamiento local del navegador; no es todavía un historial multiusuario sincronizado. La validación de resultados es básica y no sustituye un backtest walk-forward.
+
+## Preview publicada
+
+URL: https://crypto-radar-signals-preview.vercel.app
+
+La preview está publicada como un proyecto Vercel separado (`crypto-radar-signals-preview`), sin conectar ni modificar el proyecto de producción de Crypto Radar. El despliegue confirmado por Vercel quedó en estado `READY`. Esta publicación es una instantánea estática del HTML de la rama; los próximos cambios de GitHub no se publican automáticamente y requieren un nuevo despliegue.
