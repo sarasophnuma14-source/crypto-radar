@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07141A"><title>Crypto Radar · Señales</title>
+<style>
+:root{color-scheme:dark;--bg:#07141a;--panel:#10252f;--panel2:#132c37;--line:#29434c;--fg:#e9f1f2;--muted:#91a7ad;--gold:#f0ae45;--up:#5fbf92;--down:#e07a6b;--blue:#7fb3d5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Inter,system-ui,sans-serif}button,select{font:inherit;color:inherit}button,select{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 12px}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}.wrap{max-width:1440px;margin:auto;padding:20px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}.brand{font-size:19px;font-weight:750;letter-spacing:-.4px}.brand span{color:var(--gold)}.sub,.muted{color:var(--muted)}.controls{display:flex;gap:8px;flex-wrap:wrap}.pill{border:1px solid var(--line);border-radius:999px;padding:5px 10px;color:var(--muted);font-size:12px}.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.card h2{font-size:14px;margin:0 0 12px}.chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.chartbox{height:390px;position:relative}canvas{width:100%;height:100%;display:block}.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.score{background:var(--panel2);border-radius:11px;padding:12px}.score b{display:block;font-size:25px}.up{color:var(--up)}.down{color:var(--down)}.neutral{color:var(--gold)}.bar{height:7px;background:#243b44;border-radius:9px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%}.signal{margin-top:12px;padding:14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}.signal strong{font-size:19px}.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-top:12px}.metric{padding:10px;background:var(--panel2);border-radius:9px}.metric small{display:block;color:var(--muted);font-size:11px}.metric b{font-size:14px}.drivers{display:grid;gap:8px}.driver{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:7px 0}.lower{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.levels{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.level{background:var(--panel2);padding:10px;border-radius:9px}.level small{display:block;color:var(--muted)}table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:9px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}.tablewrap{overflow:auto}.notice{margin:14px 0;color:var(--muted);font-size:12px}.status{color:var(--muted);font-size:12px}.status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);margin-right:7px}.status.ok:before{background:var(--up)}.status.err:before{background:var(--down)}.back{color:var(--gold);text-decoration:none}.tag{font-size:10px;border:1px solid var(--line);padding:3px 7px;border-radius:99px;color:var(--muted)}@media(max-width:850px){.grid,.lower{grid-template-columns:1fr}.chartbox{height:300px}.wrap{padding:12px}.scores{gap:5px}.score{padding:9px}.score b{font-size:21px}}
+</style></head>
+<body><div class="wrap">
+<header class="top"><div><div class="brand">◉ CRYPTO <span>RADAR</span> / SEÑALES</div><div class="sub">Análisis de mercado · Solo lectura · Sin ejecución de operaciones</div></div>
+<div class="controls"><select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>BNBUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option></select><select id="tf"><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option></select><button id="refresh">Actualizar</button><a class="back" href="/">Volver al panel</a></div></header>
+<div class="top"><span id="status" class="status">Conectando a Binance Futures público…</span><span class="pill">Datos públicos · velas cerradas</span><span class="pill">Motor experimental · scores, no probabilidades</span></div>
+<div class="grid">
+<section class="card"><div class="chart-head"><h2 id="chartTitle">BTCUSDT · 15m</h2><span class="tag" id="lastCandle">—</span></div><div class="chartbox"><canvas id="chart"></canvas></div></section>
+<section class="card"><h2>Consenso direccional</h2><div class="scores">
+<div class="score"><span class="up">UP</span><b id="upScore" class="up">—</b><div class="bar"><i id="upBar" style="background:var(--up);width:0"></i></div></div>
+<div class="score"><span class="down">DOWN</span><b id="downScore" class="down">—</b><div class="bar"><i id="downBar" style="background:var(--down);width:0"></i></div></div>
+<div class="score"><span class="neutral">NEUTRAL</span><b id="neutralScore" class="neutral">—</b><div class="bar"><i id="neutralBar" style="background:var(--gold);width:0"></i></div></div>
+</div><div class="signal"><div class="muted">Estado de la señal</div><strong id="signalLabel">Esperando datos</strong><div class="muted" id="signalReason">—</div><div class="metrics">
+<div class="metric"><small>Precio de referencia</small><b id="price">—</b></div><div class="metric"><small>Último cierre confirmado</small><b id="closeTime">—</b></div>
+<div class="metric"><small>Invalidación técnica</small><b id="stop">—</b></div><div class="metric"><small>Objetivo estructural 1</small><b id="target1">—</b></div>
+<div class="metric"><small>Objetivo estructural 2</small><b id="target2">—</b></div><div class="metric"><small>ATR(14)</small><b id="atr">—</b></div>
+</div></div><h2 style="margin-top:14px">Evidencias del modelo</h2><div class="drivers" id="drivers"></div></section></div>
+<div class="lower"><section class="card"><h2>Niveles técnicos confirmados</h2><div class="levels" id="levels"><div class="muted">Calculando…</div></div><p class="notice">Los niveles son referencias analíticas, no instrucciones de trading ni órdenes.</p></section>
+<section class="card"><h2>Seguimiento de señales</h2><div class="tablewrap"><table><thead><tr><th>Hora</th><th>Activo</th><th>TF</th><th>Señal</th><th>Score</th><th>Estado</th></tr></thead><tbody id="history"><tr><td colspan="6" class="muted">Aún no hay señales registradas.</td></tr></tbody></table></div><p class="notice">Historial local de este navegador. Una señal se registra antes de conocer su resultado.</p></section></div>
+<p class="notice">Sistema de señales. No ejecuta operaciones. No conecta credenciales privadas ni ofrece botones de compra/venta. Los scores son experimentales, no probabilidades calibradas ni promesas de rentabilidad. La información puede retrasarse o fallar.</p>
+</div>
+<script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id), fmt=n=>n==null?"—":new Intl.NumberFormat("en-US",{maximumFractionDigits:n>=100?2:5}).format(n), time=t=>new Date(t).toLocaleString("es-CO",{hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});
+let candles=[], lastKey="", busy=false;
+const key="cr_signal_preview_history_v1";
+const history=()=>{try{return JSON.parse(localStorage.getItem(key)||"[]")}catch(e){return[]}};
+const saveHistory=x=>{try{localStorage.setItem(key,JSON.stringify(x.slice(0,80)))}catch(e){}};
+function ema(a,p){let k=2/(p+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+function calc(data){
+ const c=data.map(x=>x.c), h=data.map(x=>x.h), l=data.map(x=>x.l), v=data.map(x=>x.v), n=c.length, p=c[n-1];
+ const e20=ema(c.slice(-100),20),e50=ema(c.slice(-150),50),e200=ema(c.slice(-200),Math.min(200,n));
+ const tr=[];for(let i=1;i<n;i++)tr.push(Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
+ const atr=tr.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,tr.length);
+ let gains=0,loss=0;for(let i=n-14;i<n;i++){let d=c[i]-c[i-1];if(d>0)gains+=d;else loss-=d}
+ const rsi=100-100/(1+(gains/14)/(loss/14||1e-9));
+ const volAvg=v.slice(-21,-1).reduce((a,b)=>a+b,0)/20, relVol=volAvg?v[n-1]/volAvg:1;
+ const hi=Math.max(...h.slice(-21,-1)),lo=Math.min(...l.slice(-21,-1));
+ const trend=(e20>e50?1:0)+(e50>e200?1:0)-(e20<e50?1:0)-(e50<e200?1:0);
+ const mom=rsi>56?1:rsi<44?-1:0, breakout=p>hi?1:p<lo?-1:0;
+ const stretch=atr?(p-e20)/atr:0;
+ let up=30+(trend>0?trend*10:0)+(mom>0?13:0)+(breakout>0?15:0)+(relVol>1.3&&p>c[n-2]?8:0);
+ let down=30+(trend<0?(-trend)*10:0)+(mom<0?13:0)+(breakout<0?15:0)+(relVol>1.3&&p<c[n-2]?8:0);
+ if(stretch>2)up-=10;if(stretch< -2)down-=10;
+ up=Math.max(5,up);down=Math.max(5,down);
+ let neutral=Math.max(10,100-up-down);const total=up+down+neutral;
+ up=Math.round(up/total*100);down=Math.round(down/total*100);neutral=100-up-down;
+ const direction=up>=down?"LONG":"SHORT", score=Math.max(up,down),diff=Math.abs(up-down);
+ const signal=score>=58&&diff>=18?(score>=68?"CONFIRMED":"PENDING_CONFIRMATION"):"NEUTRAL";
+ const recentHigh=Math.max(...h.slice(-40)),recentLow=Math.min(...l.slice(-40));
+ const stop=direction==="LONG"?Math.min(e20,p-1.25*atr):Math.max(e20,p+1.25*atr);
+ const t1=direction==="LONG"?p+1.5*atr:p-1.5*atr,t2=direction==="LONG"?p+2.5*atr:p-2.5*atr;
+ return {up,down,neutral,direction,score,signal,p,atr,rsi,e20,e50,e200,relVol,hi,lo,recentHigh,recentLow,stop,t1,t2,trend,mom,breakout,stretch};
+}
+function draw(data,levels){
+ const canvas=$("chart"),ctx=canvas.getContext("2d"),rect=canvas.getBoundingClientRect(),dpr=devicePixelRatio||1;
+ canvas.width=Math.max(1,rect.width*dpr);canvas.height=Math.max(1,rect.height*dpr);ctx.scale(dpr,dpr);
+ const W=rect.width,H=rect.height, pad={l:8,r:66,t:12,b:24},plotW=W-pad.l-pad.r,plotH=H-pad.t-pad.b;
+ const lo=Math.min(...data.map(x=>x.l)),hi=Math.max(...data.map(x=>x.h)),span=hi-lo||1;
+ const y=p=>pad.t+(hi-p)/span*plotH, x=i=>pad.l+i*plotW/data.length;
+ ctx.strokeStyle="#29434c";ctx.fillStyle="#91a7ad";ctx.font="10px system-ui";
+ for(let j=0;j<5;j++){let yy=pad.t+j*plotH/4;ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(W-pad.r,yy);ctx.stroke();ctx.fillText(fmt(hi-j*span/4),W-pad.r+6,yy+3)}
+ const step=plotW/data.length,bw=Math.max(2,step*.58);
+ data.forEach((d,i)=>{let xx=x(i)+step/2,up=d.c>=d.o;ctx.strokeStyle=up?"#5fbf92":"#e07a6b";ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(xx,y(d.h));ctx.lineTo(xx,y(d.l));ctx.stroke();let top=y(Math.max(d.o,d.c)),bot=y(Math.min(d.o,d.c));ctx.fillRect(xx-bw/2,top,bw,Math.max(1,bot-top))});
+ function line(price,color,dash,label){if(!Number.isFinite(price)||price<lo||price>hi)return;let yy=y(price);ctx.strokeStyle=color;ctx.setLineDash(dash?[4,4]:[]);ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(W-pad.r,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label+" "+fmt(price),W-pad.r+5,yy-4)}
+ line(levels.e20,"#7fb3d5",true,"EMA20");line(levels.e50,"#f0ae45",true,"EMA50");line(levels.hi,"#e07a6b",true,"R");line(levels.lo,"#5fbf92",true,"S");
+}
+function render(data,meta){
+ const z=calc(data),sym=$("symbol").value,tf=$("tf").value;
+ $("chartTitle").textContent=sym+" · "+tf;$("lastCandle").textContent="Cierre "+time(data.at(-1).t);
+ for(const [id,val] of [["upScore",z.up],["downScore",z.down],["neutralScore",z.neutral]])$(id).textContent=val+"%";
+ for(const [id,val] of [["upBar",z.up],["downBar",z.down],["neutralBar",z.neutral]])$(id).style.width=val+"%";
+ $("price").textContent=fmt(z.p);$("closeTime").textContent=time(data.at(-1).t);$("stop").textContent=fmt(z.stop);$("target1").textContent=fmt(z.t1);$("target2").textContent=fmt(z.t2);$("atr").textContent=fmt(z.atr);
+ const label=z.signal==="CONFIRMED"?z.direction+" · CONFIRMADA":z.signal==="PENDING_CONFIRMATION"?z.direction+" · PENDIENTE":"NEUTRAL · SIN SEÑAL";
+ $("signalLabel").textContent=label;$("signalLabel").className=z.signal==="NEUTRAL"?"neutral":z.direction==="LONG"?"up":"down";
+ $("signalReason").textContent="Score direccional experimental · RSI "+fmt(z.rsi)+" · volumen relativo "+fmt(z.relVol)+"x. No es probabilidad de rentabilidad.";
+ const rows=[["Tendencia EMA",z.trend>0?"Alcista":z.trend<0?"Bajista":"Mixta"],["Momentum RSI",z.mom>0?"Positivo":z.mom<0?"Negativo":"Neutro"],["Ruptura 20 velas",z.breakout>0?"Por encima":z.breakout<0?"Por debajo":"Sin ruptura"],["Volumen relativo",fmt(z.relVol)+"x"],["Extensión vs EMA20",fmt(z.stretch)+" ATR"]];
+ $("drivers").innerHTML=rows.map(r=>'<div class="driver"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join("");
+ $("levels").innerHTML='<div class="level"><small>Resistencia 20 velas</small><b>'+fmt(z.hi)+'</b></div><div class="level"><small>Soporte 20 velas</small><b>'+fmt(z.lo)+'</b></div><div class="level"><small>Máximo 40 velas</small><b>'+fmt(z.recentHigh)+'</b></div><div class="level"><small>Mínimo 40 velas</small><b>'+fmt(z.recentLow)+'</b></div>';
+ draw(data,z);registerSignal(z,sym,tf,data.at(-1).t);evaluateHistory(data.at(-1).c);
+}
+function registerSignal(z,sym,tf,ts){
+ const id=[sym,tf,ts,z.signal,z.direction].join("_");
+ let h=history();if(h.some(x=>x.id===id))return;
+ if(z.signal!=="NEUTRAL"){h.unshift({id,at:Date.now(),symbol:sym,tf,direction:z.direction,score:z.score,entry:z.p,stop:z.stop,target:z.t1,state:z.signal,createdCandle:ts});saveHistory(h)}
+ paintHistory();
+}
+function evaluateHistory(price){
+ let h=history(),changed=false;const now=Date.now();
+ h=h.map(x=>{if(!["CONFIRMED","PENDING_CONFIRMATION"].includes(x.state))return x;
+ const hit=x.direction==="LONG"?price>=x.target:price<=x.target,invalid=x.direction==="LONG"?price<=x.stop:price>=x.stop;
+ if(hit||invalid||now-x.at>24*3600e3){x.state=hit?"TARGET_HIT":invalid?"INVALIDATED":"EXPIRED";x.finalPrice=price;x.closedAt=now;changed=true}return x});
+ if(changed)saveHistory(h);paintHistory();
+}
+function paintHistory(){const h=history();$("history").innerHTML=h.length?h.slice(0,20).map(x=>'<tr><td>'+time(x.at)+'</td><td>'+x.symbol+'</td><td>'+x.tf+'</td><td class="'+(x.direction==="LONG"?"up":"down")+'">'+x.direction+'</td><td>'+x.score+'%</td><td>'+x.state+'</td></tr>').join(""):'<tr><td colspan="6" class="muted">Aún no hay señales direccionales registradas.</td></tr>'}
+async function load(){
+ if(busy)return;busy=true;$("refresh").disabled=true;$("status").className="status";$("status").textContent="Consultando mercado público…";
+ const sym=$("symbol").value,tf=$("tf").value;
+ try{
+  const url="https://fapi.binance.com/fapi/v1/klines?symbol="+encodeURIComponent(sym)+"&interval="+encodeURIComponent(tf)+"&limit=220";
+  const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error("Binance respondió HTTP "+res.status);
+  const raw=await res.json();if(!Array.isArray(raw)||raw.length<80)throw new Error("Historial insuficiente");
+  const now=Date.now(),data=raw.map(k=>({t:+k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],v:+k[5],closeTime:+k[6]})).filter(k=>k.closeTime<now);
+  if(data.length<80)throw new Error("No hay suficientes velas cerradas");
+  candles=data;render(candles);$("status").className="status ok";$("status").textContent="Conectado · "+data.length+" velas cerradas · Binance USDⓈ-M";
+ }catch(e){$("status").className="status err";$("status").textContent="Sin datos: "+e.message}
+ finally{busy=false;$("refresh").disabled=false}
+}
+$("refresh").addEventListener("click",load);$("symbol").addEventListener("change",load);$("tf").addEventListener("change",load);
+window.addEventListener("resize",()=>{if(candles.length)draw(candles,calc(candles))});
+paintHistory();load();setInterval(load,30000);
+})();
+</script></body></html>
