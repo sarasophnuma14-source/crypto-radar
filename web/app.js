@@ -114,10 +114,10 @@ function ask({title, text, input = false, placeholder = "", ok = "Aceptar"}){
 
 
 /* ---------- Navegación (11 secciones) ---------- */
-const TITLES = {dash: "Dashboard", early: "Oportunidades tempranas", market: "Mercado", breakouts: "Rupturas", memes: "Memecoins",
+const TITLES = {dash: "Dashboard", early: "Oportunidades tempranas", market: "Mercado", breakouts: "Rupturas", memes: "Memecoins", daytrader: "Day Trader",
   exits: "Salidas", portfolio: "Cartera", backtest: "Backtesting", perf: "Rendimiento", alerts: "Alertas", settings: "Configuración"};
-const MORE = ["market", "breakouts", "memes", "exits", "backtest", "perf", "settings"];
-const LOADERS = {alerts: loadAlerts, portfolio: loadPositions, exits: loadPositions, memes: loadMemes, perf: loadJournal,
+const MORE = ["market", "breakouts", "memes", "daytrader", "exits", "backtest", "perf", "settings"];
+const LOADERS = {alerts: loadAlerts, portfolio: loadPositions, exits: loadPositions, memes: loadMemes, daytrader: loadDayTrader, perf: loadJournal,
   settings: loadSettings, backtest: loadBacktest};
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-view]"); if (!b) return;
@@ -394,6 +394,22 @@ function drawChart(cv, c, p){
 const AK = {"PRE-EXPLOSION": ["target", "k-amb"], "BREAKOUT CONFIRMATION": ["up", "k-gain"], "ENTRY ZONE REACHED": ["target", "k-amb"], "STOP LOSS WARNING": ["warn", "k-amb"],
   "STOP LOSS HIT": ["stop", "k-stop"], "TAKE PROFIT REACHED": ["coin", "k-gain"], "DISTRIBUTION DETECTED": ["down", "k-stop"], "RISK": ["warn", "k-stop"], "EXIT": ["down", "k-stop"],
   "MARKET REGIME CHANGE": ["globe", "k-info"], "DAILY SUMMARY": ["info", "k-info"], "WEEKLY SUMMARY": ["info", "k-info"], "SYSTEM": ["info", "k-info"]};
+async function loadDayTrader(){
+  let d; try { d = await api("/api/daytrader"); } catch (e) { $("#dtInfo").textContent = "No se pudo cargar el escáner."; return; }
+  const n = v => typeof v === "number" ? v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}) : "N/D";
+  const when = d.status?.last_run || d.last_run;
+  $("#dtInfo").textContent = (d.market_open ? "Mercado abierto: escaneo automático cada " + d.every_min + " min." : "Fuera de horario (revisa lun–vie 9:45–15:30, hora de Nueva York).")
+    + " Vigila " + d.symbols + " acciones." + (when ? " Último escaneo: " + new Date(when).toLocaleTimeString("es-CO", {hour: "numeric", minute: "2-digit"}) + "." : "")
+    + (d.status?.last_error ? " Último error: " + d.status.last_error : "");
+  const rows = (d.signals || []).slice().reverse();
+  $("#dtTable").innerHTML = rows.length
+    ? `<tr><th>Hora</th><th>Acción</th><th>Precio</th><th>Rango apertura</th><th>Sobre el techo</th></tr>` + rows.map(r =>
+        `<tr><td>${esc(r.bar || "")}</td><td><b>${esc(r.symbol)}</b></td><td>$${n(r.price)}</td><td>${n(r.or_low)} – ${n(r.or_high)}</td><td>${esc(r.pct_over)}%</td></tr>`).join("")
+    : `<tr><td class="note">Sin señales hoy todavía.</td></tr>`;
+}
+$("#dtScanBtn").onclick = async () => {
+  try { const r = await post("/api/daytrader/scan"); toast(r.ok ? "Escaneando…" : (r.msg || r.error || "No se pudo escanear")); setTimeout(loadDayTrader, 20000); } catch (e) {}
+};
 async function loadAlerts(){
   const box = $("#alertList");
   if (ACCOUNTS && ME) {

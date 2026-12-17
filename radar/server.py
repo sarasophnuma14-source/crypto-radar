@@ -89,6 +89,18 @@ def scheduler():
         time.sleep(30)
 
 
+def daytrader_scheduler():
+    """Escáner Day Trader: cada pocos minutos, solo en horario de mercado de EE. UU. (lo decide daytrader.run_once)."""
+    from . import daytrader
+    time.sleep(45)
+    while True:
+        try:
+            daytrader.run_once()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(daytrader.EVERY_S)
+
+
 def _f(v, default=None):
     """Número finito o `default` (rechaza nan, inf y texto)."""
     try:
@@ -308,6 +320,9 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/memes/radar":
             from . import meme_radar
             return self._send(200, meme_radar.state())
+        if p == "/api/daytrader":
+            from . import daytrader
+            return self._send(200, daytrader.state())
         # /api/backtest se retiró del panel: el backtest solo corre en local (python -m radar.backtest).
         return self._send(404, {"error": "ruta desconocida"})
 
@@ -320,6 +335,12 @@ class Handler(BaseHTTPRequestHandler):
         b = self._body() if body is None else body
         if b is None:
             return self._send(413, {"error": "petición demasiado grande"})
+        if p == "/api/daytrader/scan":
+            from . import daytrader
+            if daytrader.status["scanning"]:
+                return self._send(200, {"ok": False, "msg": "Ya hay un escaneo en curso"})
+            threading.Thread(target=daytrader.run_once, kwargs={"force": True}, daemon=True).start()
+            return self._send(200, {"ok": True})
         if p == "/api/memes/check":
             if memes.status["checking"]:
                 return self._send(200, {"ok": False, "msg": "Ya se están revisando las memecoins"})
@@ -440,6 +461,8 @@ def serve(port=None, host=None, schedule=True):
         threading.Thread(target=paper_scheduler, daemon=True).start()
     if os.environ.get("KEEPALIVE") == "1":
         threading.Thread(target=keepalive, daemon=True).start()
+    if schedule and os.environ.get("DAYTRADER", "1") == "1":
+        threading.Thread(target=daytrader_scheduler, daemon=True).start()
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"Crypto Radar {__version__} en http://localhost:{port}  (Ctrl+C para detener)", flush=True)
     httpd.serve_forever()

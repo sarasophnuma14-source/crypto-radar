@@ -96,7 +96,7 @@ def handle(h, method):
         if p == "/api/settings":
             if not user["is_admin"]:
                 return h._send(200, auth.public(user)["settings"])
-        if p in ("/api/alerts", "/api/journal", "/api/candles", "/api/history", "/api/scans", "/api/settings", "/api/memes/radar"):
+        if p in ("/api/alerts", "/api/journal", "/api/candles", "/api/history", "/api/scans", "/api/settings", "/api/memes/radar", "/api/daytrader"):
             if p == "/api/memes/radar" and not feats["memes"]:
                 return h._send(402, {"error": "El radar de memecoins está disponible en el plan Pro"})
             return h._get_single(skip_auth=True)
@@ -189,7 +189,7 @@ def handle(h, method):
         if p == "/api/admin/grant":
             billing.admin_grant(user, b.get("email"), b.get("plan"), b.get("days", 0), b.get("reason", ""))
             return h._send(200, {"ok": True})
-        if p in ("/api/scan", "/api/settings", "/api/telegram/test", "/api/memes/check"):
+        if p in ("/api/scan", "/api/settings", "/api/telegram/test", "/api/memes/check", "/api/daytrader/scan"):
             if not user["is_admin"]:
                 return h._send(403, {"error": "solo administradores"})
             auth.log(user["id"], "admin_" + p.rsplit("/", 1)[-1], None, ip)
