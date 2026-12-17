@@ -63,3 +63,43 @@ Los valores son inicialmente **scores relativos**, no probabilidades de ganar. P
 
 ## Límites de la referencia
 Las grabaciones permiten observar el panel de porcentajes UP/DOWN/NEUTRAL, etiquetas de fuerza/indecisión y un gráfico con niveles horizontales y zona de estructura. No revelan el algoritmo, pesos ni si los porcentajes están calibrados; esos elementos deben diseñarse y validarse en Crypto Radar, no asumirse como hechos.
+
+
+## F. Signal lifecycle, timing and Telegram (tercera grabación)
+
+La tercera grabación añade una consola de señal operativa y seguimiento de resultados. Incorporar estas capacidades como una capa separada del score direccional:
+
+### Estados de señal
+- `EXPERIMENTAL`: hipótesis generada, todavía no confirmada.
+- `PENDING_CONFIRMATION`: espera el cierre/condición de confirmación definida.
+- `CONFIRMED`: cumple reglas explícitas de confirmación.
+- `ACTIVE`: señal confirmada cuyo horizonte sigue vigente.
+- `TARGET_HIT`, `INVALIDATED`, `EXPIRED`: estados terminales.
+No convertir una predicción experimental en señal confirmada por el mero paso del tiempo.
+
+### Proyección temporal
+Mostrar horizonte (p. ej. 15m), ventana temporal de observación y tiempo restante hasta el próximo cierre. Si se calcula un ETA de objetivo, etiquetarlo como estimación experimental y acompañarlo de rango/incertidumbre; nunca prometer un segundo exacto de llegada. No generar cuenta regresiva de entrada que incite a ejecutar sin confirmación.
+
+### Dirección y consenso
+Mostrar conteo de evidencias UP/DOWN/NEUTRAL y familia de origen. El conteo bruto no debe confundirse con probabilidad ni con votos independientes: indicadores correlacionados se agrupan por familia. Si la cobertura es baja o hay conflicto, mostrar SIN SEÑAL / NEUTRAL.
+
+### Giro extremo y rebote
+Detectar posible agotamiento/reversión usando extensión frente a ATR, cambio de momentum, volumen y recuperación/pérdida de nivel. Exigir confirmación con vela cerrada y registrar evidencia. Etiquetar como posible rebote hasta que se cumplan las condiciones.
+
+### Registro, alertas y aprendizaje
+- Mantener historial inmutable de cada predicción: instante de emisión, símbolo, marco temporal, dirección, score, drivers, precio de referencia, horizonte y versión del modelo.
+- Registrar confirmación, invalidación, expiración y resultado final, incluyendo costes cuando aplique.
+- Telegram: emitir eventos de nueva señal, confirmación, cambio de estado, objetivo, invalidación y resumen; deduplicar por ID/transición, respetar preferencias del usuario y limitar frecuencia.
+- Evaluar cada versión del motor con Brier/log loss/calibración y resultados por régimen antes de modificar pesos. No autoajustar parámetros en producción sin experimento versionado y aprobación.
+
+### Mercados de predicción externos
+La pantalla filmada muestra también cotizaciones de un mercado de predicción (p. ej. contrato BTC 15 min). Tratar sus precios como fuente externa opcional y separada: mostrar fuente, hora, liquidez/spread y advertir que precio del contrato no equivale directamente a probabilidad calibrada. No conectar botones de compra/venta ni ejecutar operaciones. La primera versión debe limitarse a análisis y comparación informativa.
+
+### Criterios adicionales
+1. Cada señal tiene ID único y transiciones válidas; historial no se sobrescribe.
+2. ETA y tiempo restante nunca se presentan como garantía.
+3. Solo velas cerradas pueden confirmar señal.
+4. Telegram deduplica y no emite alertas repetidas por cada refresco.
+5. Toda predicción se registra antes de conocer su resultado.
+6. La interfaz diferencia score, consenso, confirmación y resultado.
+7. Integración de cotizaciones externas es opcional, de solo lectura y aislada del motor Binance.
