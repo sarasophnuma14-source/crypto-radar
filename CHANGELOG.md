@@ -94,3 +94,8 @@ Respaldo de la versión anterior: rama `main` (commit 34f6898) y etiqueta local 
 | Telegram | Un chat fijo | Cada usuario vincula su chat; comandos y resúmenes |
 | Panel | Vistas originales | 11 secciones con datos reales |
 | Pruebas | Scripts de humo | 158 pruebas automáticas |
+
+## Day Trader (pestaña nueva, rama feature/daytrader-tab)
+- Pestaña "Day Trader": escáner en vivo de rupturas del rango de apertura (ORB) en ~50 acciones líquidas de EE. UU., cada 5 min en horario de mercado (lun–vie 9:45–15:30 ET). Envía las señales nuevas por Telegram (si está configurado) y las muestra en el panel.
+- Solo informativo: sin broker ni órdenes. Se desactiva con `DAYTRADER=0`; lista propia con `DAYTRADER_SYMBOLS`.
+- Escáner vendorizado de https://github.com/Jakeschincariol/day-trader-skill (MIT) en `radar/vendor_daytrader/`.

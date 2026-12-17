@@ -44,6 +44,8 @@
       <button data-view="market"><i data-ic="globe"></i>Mercado</button>
       <button data-view="breakouts"><i data-ic="up"></i>Rupturas</button>
       <button data-view="memes"><i data-ic="bolt"></i>Memecoins</button>
+    <button data-view="daytrader"><i data-ic="up"></i>Day Trader</button>
+      <button data-view="daytrader"><i data-ic="up"></i>Day Trader</button>
       <button data-view="exits"><i data-ic="down"></i>Salidas</button>
       <button data-view="portfolio"><i data-ic="wallet"></i>Cartera</button>
       <button data-view="backtest"><i data-ic="history"></i>Backtesting</button>
@@ -183,6 +185,17 @@
         <div class="card user-only hidden" id="tgLink"><h3 class="h3">Telegram</h3><p class="note" id="tgState"></p>
           <div class="row"><button class="btn" type="button" id="tgLinkBtn">Vincular Telegram</button><span class="msg" id="tgCode"></span></div></div>
         <div class="alerts" id="alertList"></div>
+      </section>
+
+      <!-- DAY TRADER (acciones de EE. UU., escáner en vivo) -->
+      <section class="view" id="v-daytrader">
+        <div class="card">
+          <h3 class="h3">Escáner en vivo · rupturas del rango de apertura</h3>
+          <p class="note" id="dtInfo"></p>
+          <div class="row"><button class="btn" type="button" id="dtScanBtn">Escanear ahora</button><span class="msg" id="dtMsg"></span></div>
+        </div>
+        <div class="tbl"><table id="dtTable"></table></div>
+        <p class="note">Solo información sobre acciones de EE. UU.; no se envía ninguna orden y no es asesoría financiera. Los datos de Yahoo llegan con retraso.</p>
       </section>
 
       <!-- 11. CONFIGURACIÓN -->
