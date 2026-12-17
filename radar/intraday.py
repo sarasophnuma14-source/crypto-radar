@@ -62,7 +62,7 @@ def scan(settings=None):
     settings = settings or {}
     rep = storage.read("latest.json", {}) or {}
     symbols = []
-    for r in rep.get("ranking", [])[:MAX_SYMBOLS]:
+    for r in rep.get("ranking", [])[:5]:
         s = str(r.get("symbol", "")).upper()
         if s and s not in symbols:
             symbols.append(s)
