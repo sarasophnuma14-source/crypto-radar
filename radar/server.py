@@ -15,7 +15,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from http.cookies import SimpleCookie
-from . import storage, scanner, alerts, memes, intraday, __version__
+from . import storage, scanner, alerts, memes, intraday, stocks_orb, __version__
 from .config import WEB_DIR, ROOT, ACCOUNTS, load_settings, save_settings
 
 COOKIE = "cr_session"
@@ -58,6 +58,7 @@ def scheduler():
     last_watch = 0.0
     last_meme = 0.0
     last_intraday = 0.0
+    last_stocks_orb = 0.0
     while True:
         try:
             if time.time() - last_meme >= MEME_EVERY_S and load_settings().get("meme_strategy", True) and not scanner.status["scanning"]:
@@ -65,7 +66,12 @@ def scheduler():
                 memes.run()
             if time.time() - last_intraday >= intraday.POLL_SECONDS and not scanner.status["scanning"]:
                 last_intraday = time.time()
-                intraday.scan(load_settings())\n            if now() >= next_scan_time() and not scanner.status["scanning"]:
+                intraday.scan(load_settings())
+            # Acciones USA: ORB independiente; los datos retrasados se descartan.
+            if time.time() - last_stocks_orb >= stocks_orb.POLL_SECONDS and not scanner.status["scanning"]:
+                last_stocks_orb = time.time()
+                stocks_orb.scan(load_settings())
+            if now() >= next_scan_time() and not scanner.status["scanning"]:
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo programado…", flush=True)
                 scanner.run_scan()
                 print(f"[{now():%Y-%m-%d %H:%M}] Escaneo terminado. {scanner.status['last_error'] or ''}", flush=True)
