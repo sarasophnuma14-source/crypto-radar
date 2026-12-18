@@ -15,7 +15,7 @@ ICONS = {
     "STOP LOSS WARNING": "⚠️", "STOP LOSS HIT": "🛑", "TAKE PROFIT REACHED": "💰",
     "DISTRIBUTION DETECTED": "🟠", "BEARISH REVERSAL": "🔻", "MARKET REGIME CHANGE": "🌐", "SYSTEM": "ℹ️",
     "PRE-EXPLOSION": "🧨", "RISK": "🚨", "EXIT": "🚪", "DAILY SUMMARY": "🗓️", "WEEKLY SUMMARY": "📊",
-    "MEME BREAKOUT": "🐸", "MEME STOP": "🛑", "MEME TARGET": "💰", "MEME TIME EXIT": "⏱️", "INTRADAY LONG": "🟢", "INTRADAY SHORT": "🔻",
+    "MEME BREAKOUT": "🐸", "MEME STOP": "🛑", "MEME TARGET": "💰", "MEME TIME EXIT": "⏱️", "INTRADAY LONG": "🟢", "INTRADAY SHORT": "🔻", "STOCK ORB LONG": "📈", "STOCK ORB SHORT": "📉",
 }
 LABELS = {
     "NEW EARLY ENTRY": "Nueva entrada temprana", "BREAKOUT CONFIRMATION": "Ruptura confirmada",
@@ -27,7 +27,7 @@ LABELS = {
     "DAILY SUMMARY": "Resumen diario", "WEEKLY SUMMARY": "Resumen semanal",
     "MEME BREAKOUT": "Memecoin: ruptura con volumen", "MEME STOP": "Memecoin: stop tocado",
     "MEME TARGET": "Memecoin: objetivo +60% alcanzado", "MEME TIME EXIT": "Memecoin: salida por tiempo (5 días)",
-    "INTRADAY LONG": "Señal intradía LONG", "INTRADAY SHORT": "Señal intradía SHORT",
+    "INTRADAY LONG": "Señal intradía LONG", "INTRADAY SHORT": "Señal intradía SHORT", "STOCK ORB LONG": "Acciones USA ORB LONG", "STOCK ORB SHORT": "Acciones USA ORB SHORT",
 }
 
 
