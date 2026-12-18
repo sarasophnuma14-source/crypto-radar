@@ -92,18 +92,35 @@ def scan(settings=None):
             if not aligned or score < MIN_SCORE:
                 continue
             last = dirs["1m"]
-            signal = {"symbol": base, "side": side, "score": score, "price": last["price"],
+            price = float(last["price"])
+            atr = features.val(frames["1m"][1].atr, frames["1m"][2])
+            if not atr or atr <= 0:
+                continue
+            risk = 1.5 * atr
+            sign = 1 if side == "LONG" else -1
+            entry_low, entry_high = ((price - 0.20 * atr, price + 0.05 * atr) if side == "LONG"
+                                     else (price - 0.05 * atr, price + 0.20 * atr))
+            entry = (entry_low + entry_high) / 2
+            stop = entry - sign * risk
+            plan = {"entry_low": entry_low, "entry_high": entry_high, "entry": entry, "stop": stop,
+                    "invalidation": stop, "tp1": entry + sign * risk, "tp2": entry + sign * 2 * risk,
+                    "tp3": entry + sign * 3 * risk, "risk_reward": "1R / 2R / 3R",
+                    "management": "TP1: cerrar 33% y stop a entrada; TP2: cerrar 33%; TP3: resto",
+                    "entry_rule": "Entrar solo si el precio sigue dentro de la zona; cancelar si se aleja >0.5 ATR."}
+            signal = {"symbol": base, "side": side, "score": score, "price": price, **plan,
                       "timeframe": "1m", "consensus": {tf: dirs[tf]["side"] for tf in INTERVALS},
                       "rsi_1m": last["rsi"], "relative_volume_1m": last["rel_volume"],
                       "bar_time": last["bar_time"], "at": time.time(),
                       "source": data.source_used.get("klines", "exchange")}
             results.append(signal)
             kind = "INTRADAY LONG" if side == "LONG" else "INTRADAY SHORT"
-            msg = (f"{base}USDT · {side} · score técnico {score}/100 (no es probabilidad)\n"
-                   f"Precio {last['price']:.8g} · consenso 1m/3m/5m/15m alineado\n"
-                   f"RSI 1m {last['rsi']} · volumen relativo 1m "
-                   f"{last['rel_volume'] if last['rel_volume'] is not None else 'N/D'}x\n"
-                   f"Confirmada al cierre de vela 1m. Verifica spread, liquidez y stop antes de actuar.")
+            msg = (f"CRIPTO SPOT · {base}USDT · {side} · score técnico {score}/100 (no es probabilidad)\\n"
+                   f"ENTRADA: {entry_low:.8g}–{entry_high:.8g} · referencia {entry:.8g}\\n"
+                   f"STOP / INVALIDACIÓN: {stop:.8g}\\n"
+                   f"TP1: {plan['tp1']:.8g} · TP2: {plan['tp2']:.8g} · TP3: {plan['tp3']:.8g}\\n"
+                   f"Gestión: {plan['management']}\\n"
+                   f"Confirmación: cierre 1m y consenso 1m/3m/5m/15m. Cancelar si sale de zona.\\n"
+                   f"RSI 1m {last['rsi']} · volumen relativo {last['rel_volume']}x")
             created = alerts.emit(settings, kind, base, msg, extra=signal, dedupe_hours=0.5)
             emitted += int(created is not None)
         except Exception as exc:
