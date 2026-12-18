@@ -35,7 +35,10 @@ def _chart(symbol: str) -> dict:
         raise RuntimeError(str(err or "Yahoo sin datos"))
     q = result["indicators"]["quote"][0]
     rows = []
+    now_ts = time.time()
     for i, ts in enumerate(result.get("timestamp") or []):
+        if ts + 300 > now_ts:  # solo velas 5m cerradas
+            continue
         vals = [q.get(k, [None] * len(result["timestamp"]))[i] for k in ("open", "high", "low", "close", "volume")]
         if any(v is None for v in vals):
             continue
@@ -57,7 +60,7 @@ def _setup(symbol: str, now: dt.datetime | None = None) -> dict | None:
     if len(opening) < 4 or not later:
         return None
     last = later[-1]
-    age = time.time() - last["ts"]
+    age = time.time() - (last["ts"] + 300)
     if age > MAX_DATA_AGE_SECONDS:
         return {"symbol": symbol, "status": "STALE_DATA", "data_age_seconds": round(age),
                 "source": "Yahoo Finance chart", "delayed": True}
